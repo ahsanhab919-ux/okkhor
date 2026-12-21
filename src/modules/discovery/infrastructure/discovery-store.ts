@@ -785,3 +785,111 @@ export async function updateEditorialCollection(
     autoHideEmpty: row.auto_hide_empty,
   };
 }
+
+/** Deletes a Series by slug after detaching any linked episodes. */
+export async function deleteSeriesBySlug(slug: string): Promise<boolean> {
+  const cleanSlug = slug.trim().toLowerCase();
+  if (!cleanSlug || !hasPostgresDatabaseUrl()) return false;
+  const pool = getSharedPostgresPool();
+  const res = await pool.query(`SELECT id FROM series WHERE slug = $1 LIMIT 1`, [cleanSlug]);
+  if (res.rowCount === 0) return false;
+  const seriesId = res.rows[0].id as string;
+  await pool.query(`UPDATE episodes SET series_id = NULL, season_id = NULL WHERE series_id = $1`, [seriesId]);
+  const del = await pool.query(`DELETE FROM series WHERE id = $1`, [seriesId]);
+  return (del.rowCount ?? 0) > 0;
+}
+
+/** Deletes an Organization by slug (cascade cleans episode_organizations). */
+export async function deleteOrganizationBySlug(slug: string): Promise<boolean> {
+  const cleanSlug = slug.trim().toLowerCase();
+  if (!cleanSlug || !hasPostgresDatabaseUrl()) return false;
+  const pool = getSharedPostgresPool();
+  const del = await pool.query(`DELETE FROM organizations WHERE slug = $1`, [cleanSlug]);
+  return (del.rowCount ?? 0) > 0;
+}
+
+export interface CreateCollectionInput {
+  slug: string;
+  titleEn: string;
+  titleBn?: string;
+  subtitleEn?: string;
+  subtitleBn?: string;
+  badgeLabel?: string;
+  displayOrder?: number;
+  isVisible?: boolean;
+}
+
+/** Creates a new editorial collection for Watch discovery. */
+export async function createEditorialCollection(
+  input: CreateCollectionInput,
+): Promise<EditorialCollection> {
+  const cleanSlug = input.slug
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const titleEn = input.titleEn.trim();
+  const titleBn = (input.titleBn ?? "").trim() || titleEn;
+  const subtitleEn = (input.subtitleEn ?? "").trim();
+  const subtitleBn = (input.subtitleBn ?? "").trim();
+  const badgeLabel = input.badgeLabel?.trim() || null;
+  const displayOrder = Number.isFinite(input.displayOrder) ? Number(input.displayOrder) : 150;
+  const isVisible = input.isVisible !== false;
+
+  if (!hasPostgresDatabaseUrl()) {
+    return {
+      id: `mem-col-${cleanSlug}`,
+      slug: cleanSlug,
+      titleEn,
+      titleBn,
+      subtitleEn,
+      subtitleBn,
+      badgeLabel: badgeLabel ?? undefined,
+      displayOrder,
+      isVisible,
+      autoHideEmpty: true,
+    };
+  }
+
+  const pool = getSharedPostgresPool();
+  const res = await pool.query<{
+    id: string;
+    slug: string;
+    title_en: string;
+    title_bn: string;
+    subtitle_en: string;
+    subtitle_bn: string;
+    badge_label: string | null;
+    display_order: number;
+    is_visible: boolean;
+    auto_hide_empty: boolean;
+  }>(
+    `
+      INSERT INTO editorial_collections (slug, title_en, title_bn, subtitle_en, subtitle_bn, badge_label, display_order, is_visible, auto_hide_empty)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
+      ON CONFLICT (slug) DO UPDATE SET
+        title_en = EXCLUDED.title_en,
+        title_bn = EXCLUDED.title_bn,
+        subtitle_en = EXCLUDED.subtitle_en,
+        subtitle_bn = EXCLUDED.subtitle_bn,
+        badge_label = EXCLUDED.badge_label,
+        is_visible = EXCLUDED.is_visible,
+        updated_at = now()
+      RETURNING id, slug, title_en, title_bn, subtitle_en, subtitle_bn, badge_label, display_order, is_visible, auto_hide_empty
+    `,
+    [cleanSlug, titleEn, titleBn, subtitleEn, subtitleBn, badgeLabel, displayOrder, isVisible],
+  );
+  const row = res.rows[0];
+  return {
+    id: row.id,
+    slug: row.slug,
+    titleEn: row.title_en,
+    titleBn: row.title_bn,
+    subtitleEn: row.subtitle_en,
+    subtitleBn: row.subtitle_bn,
+    badgeLabel: row.badge_label ?? undefined,
+    displayOrder: row.display_order,
+    isVisible: row.is_visible,
+    autoHideEmpty: row.auto_hide_empty,
+  };
+}

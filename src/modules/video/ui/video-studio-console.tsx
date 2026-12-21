@@ -196,6 +196,31 @@ export function VideoStudioConsole({
     }
   }
 
+  async function handleDelete(production: VideoProduction) {
+    if (!window.confirm(`Delete video production "${production.title}"?`)) return;
+    setBusyId(production.id);
+    setStatusTone("neutral");
+    setStatusMessage("");
+    try {
+      const response = await fetch(`/api/video?id=${encodeURIComponent(production.id)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+        throw new Error(payload.error?.message || labels.errorUpdate);
+      }
+      setStatusTone("success");
+      setStatusMessage(`Deleted "${production.title}".`);
+      router.refresh();
+    } catch (error) {
+      setStatusTone("error");
+      setStatusMessage(error instanceof Error ? error.message : labels.errorUpdate);
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
   return (
     <div className="video-console">
       <form className="video-form" onSubmit={handleCompose}>
@@ -303,6 +328,15 @@ export function VideoStudioConsole({
                           type="button"
                         >
                           {actionLabel}
+                        </button>
+                        <button
+                          aria-label={`Delete ${production.title}`}
+                          className="button button--ghost"
+                          disabled={busyId === production.id}
+                          onClick={() => void handleDelete(production)}
+                          type="button"
+                        >
+                          Delete
                         </button>
                       </td>
                     </tr>

@@ -5,7 +5,7 @@
 - Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
 - Source of truth: `postman/specs/okkhor-api.openapi.yaml`
 
-The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+The Okkhor HTTP surface: **30 modules, 144 paths, 198 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
 
 ## Legend
 
@@ -219,7 +219,7 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by m
 | `POST` | `/api/community/threads/{id}/save` | session | 400, 401, 404, 500 | Save or unsave a thread |
 | `POST` | `/api/community/threads/{id}/vote` | session | 400, 401, 404, 500 | Vote on a thread |
 
-## Communications (2)
+## Communications (3)
 
 [Phase 1] Direct communications.
 
@@ -227,6 +227,7 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by m
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/communications` | session | 400, 401, 403, 500 | Compose an announcement |
 | `PATCH` | `/api/communications` | session | 400, 401, 403, 404, 500 | Set an announcement's status |
+| `DELETE` | `/api/communications` | session | 400, 401, 403, 404 | Delete an announcement |
 
 ## Notifications (6)
 
@@ -265,7 +266,7 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by m
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/institutional-inquiries` | public | 400, 500 | Submit an institutional inquiry |
 
-## Admin (33)
+## Admin (36)
 
 [Phase 1] Administrator-only operations, editorial spotlight settings, and Owner staff RBAC.
 
@@ -273,11 +274,14 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by m
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/admin/audit` | session | 401, 403, 500 | Read the admin authn audit trail |
 | `GET` | `/api/admin/content-audit` | session | 401, 403, 500 | Read the content audit ledger |
+| `POST` | `/api/admin/discovery/collections` | session | 400, 401, 403 | Create an editorial collection |
 | `PATCH` | `/api/admin/discovery/collections/{slug}` | session | 400, 401, 403, 404, 500 | Update an editorial collection |
 | `PUT` | `/api/admin/discovery/episodes/{id}` | session | 400, 401, 403, 404, 500 | Assign an episode to multiple Discovery Zones, Organizations, and Series |
 | `POST` | `/api/admin/discovery/organizations` | session | 400, 401, 403, 500 | Create or update a discovery organization |
+| `DELETE` | `/api/admin/discovery/organizations` | session | 400, 401, 403, 404 | Delete a discovery organization |
 | `PUT` | `/api/admin/discovery/sections` | session | 400, 401, 403, 500 | Update Watch page section ordering and visibility |
 | `POST` | `/api/admin/discovery/series` | session | 400, 401, 403, 500 | Create or update a Series with Seasons |
+| `DELETE` | `/api/admin/discovery/series` | session | 400, 401, 403, 404 | Delete a discovery series |
 | `GET` | `/api/admin/edge-config` | session | 401, 403, 502 | Read live Cloudflare Workers KV edge configuration |
 | `POST` | `/api/admin/edge-config` | session | 401, 403, 502 | Purge Cloudflare zone edge cache |
 | `PUT` | `/api/admin/edge-config` | session | 400, 401, 403, 502 | Update Cloudflare Workers KV edge configuration |
@@ -331,7 +335,7 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by m
 | `POST` | `/api/sessions/{id}/cancel` | session | 401, 403, 404, 500 | Cancel a research session |
 | `POST` | `/api/sessions/{id}/rsvp` | session | 400, 401, 404, 500 | Set my RSVP for a session |
 
-## OperationalCalendar (5)
+## OperationalCalendar (7)
 
 [Phase 1 Staff] Operational calendar events, actions, and readiness.
 
@@ -341,6 +345,8 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by m
 | `POST` | `/api/operational-calendar/actions` | session | 400, 401, 403, 404, 500 | Record a preparation action |
 | `GET` | `/api/operational-calendar/events` | session | 401, 403, 500 | List calendar events |
 | `POST` | `/api/operational-calendar/events` | session | 400, 401, 403, 500 | Record a calendar event |
+| `PATCH` | `/api/operational-calendar/events` | session | 400, 401, 403, 404 | Update an operational calendar event |
+| `DELETE` | `/api/operational-calendar/events` | session | 400, 401, 403, 404 | Delete an operational calendar event |
 | `GET` | `/api/operational-calendar/readiness` | session | 401, 403, 500 | Read the readiness view |
 
 ## Payments (5)
@@ -355,7 +361,7 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by m
 | `GET` | `/api/payments/webhooks/{provider}` | public | 405 | Provider browser-redirect callback |
 | `POST` | `/api/payments/webhooks/{provider}` | public | 400, 409, 500 | Provider payment callback (webhook) |
 
-## Curriculum (2)
+## Curriculum (3)
 
 [Phase 1] Curricula.
 
@@ -363,8 +369,9 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by m
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/curriculum` | session | 400, 401, 403, 500 | Create a curriculum unit |
 | `PATCH` | `/api/curriculum` | session | 400, 401, 403, 404, 500 | Advance a curriculum unit's status |
+| `DELETE` | `/api/curriculum` | session | 400, 401, 403, 404 | Delete a curriculum unit |
 
-## Video (2)
+## Video (3)
 
 [Phase 1] Video records.
 
@@ -372,6 +379,7 @@ The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by m
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/video` | session | 400, 401, 403, 500 | Compose a video production |
 | `PATCH` | `/api/video` | session | 400, 401, 403, 404, 500 | Advance a video production's status |
+| `DELETE` | `/api/video` | session | 400, 401, 403, 404 | Delete a video production |
 
 ## Membership (4)
 

@@ -349,9 +349,27 @@ export function AdminSettingsConsoleScreen({
                     {event.region} · Starts {event.windowStart.slice(0, 10)}
                   </div>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-tertiary/15 text-tertiary text-[10px] font-bold uppercase">
-                  {event.impact}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-full bg-tertiary/15 text-tertiary text-[10px] font-bold uppercase">
+                    {event.impact}
+                  </span>
+                  {canCreateCalendarEvents && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`Delete readiness window "${event.title}"?`)) return;
+                        const res = await fetch(
+                          `/api/operational-calendar/events?id=${encodeURIComponent(event.id)}`,
+                          { method: "DELETE", credentials: "include" },
+                        );
+                        if (res.ok) window.location.reload();
+                      }}
+                      className="text-[11px] font-bold text-error hover:underline"
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
           </div>

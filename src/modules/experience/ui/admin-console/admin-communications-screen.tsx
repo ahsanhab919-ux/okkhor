@@ -102,6 +102,27 @@ export function AdminCommunicationsConsoleScreen({
     }
   }
 
+  async function removeAnnouncement(row: AdminAnnouncementRow) {
+    if (!window.confirm(`Delete announcement "${row.title}"?`)) return;
+    setBusyId(row.id);
+    try {
+      const response = await fetch(`/api/communications?id=${encodeURIComponent(row.id)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        showToast("Could not delete announcement.", "warning");
+        return;
+      }
+      setAnnouncements((prev) => prev.filter((item) => item.id !== row.id));
+      showToast("Announcement deleted.", "success");
+    } catch {
+      showToast("Network error while deleting announcement.", "warning");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <>
       <HeroFrame
@@ -187,16 +208,26 @@ export function AdminCommunicationsConsoleScreen({
                 </div>
                 <p className="text-xs text-on-surface-variant mt-1.5">{row.body}</p>
               </div>
-              {row.status === "draft" && (
+              <div className="flex items-center gap-2 shrink-0">
+                {row.status === "draft" && (
+                  <button
+                    type="button"
+                    disabled={busyId === row.id}
+                    onClick={() => void publish(row)}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold hover:bg-emerald-500/25 disabled:opacity-50"
+                  >
+                    {busyId === row.id ? "Publishing…" : "Publish Now"}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busyId === row.id}
-                  onClick={() => void publish(row)}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs font-bold hover:bg-emerald-500/25 disabled:opacity-50 shrink-0"
+                  onClick={() => void removeAnnouncement(row)}
+                  className="px-3 py-2 rounded-xl bg-error/15 text-error text-xs font-bold hover:bg-error/25 disabled:opacity-50"
                 >
-                  {busyId === row.id ? "Publishing…" : "Publish Now"}
+                  Delete
                 </button>
-              )}
+              </div>
             </article>
           ))
         )}

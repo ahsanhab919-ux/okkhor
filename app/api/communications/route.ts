@@ -5,6 +5,9 @@ import {
   setAnnouncementStatus,
 } from "@/src/modules/communications/application/announcement-service";
 import { communicationsErrorResponse, communicationsJson } from "@/src/modules/communications/api/announcement-http";
+import { hasScope } from "@/src/modules/identity/domain/staff-authorization";
+import { getSharedPostgresPool } from "@/src/modules/platform/infrastructure/postgres-config";
+import { CommunicationsError } from "@/src/modules/communications/domain/announcement-errors";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
 
@@ -55,6 +58,31 @@ export async function PATCH(request: NextRequest) {
       return authErrorResponse(error, request);
     }
 
+    return communicationsErrorResponse(error, request);
+  }
+}
+
+/** Deletes a draft or archived announcement by `?id=...`. Administrator (`communications`) only. */
+export async function DELETE(request: NextRequest) {
+  try {
+    const actor = await resolveCommunicationsActor(request);
+    if (!hasScope(actor.claims, "communications")) {
+      throw new CommunicationsError("Only a communications admin can delete announcements.", "COMMUNICATIONS_FORBIDDEN", 403);
+    }
+    const id = request.nextUrl.searchParams.get("id")?.trim() ?? "";
+    if (!id) {
+      throw new CommunicationsError("id query parameter is required.", "COMMUNICATIONS_VALIDATION_FAILED", 400);
+    }
+    const pool = getSharedPostgresPool();
+    const res = await pool.query(`DELETE FROM announcements WHERE id = $1`, [id]);
+    if (res.rowCount === 0) {
+      throw new CommunicationsError("Announcement not found.", "COMMUNICATIONS_NOT_FOUND", 404);
+    }
+    return communicationsJson({ ok: true, id });
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return authErrorResponse(error, request);
+    }
     return communicationsErrorResponse(error, request);
   }
 }

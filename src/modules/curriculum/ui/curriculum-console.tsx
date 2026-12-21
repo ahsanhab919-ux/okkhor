@@ -159,6 +159,31 @@ export function CurriculumConsole({
     }
   }
 
+  async function handleDelete(unit: CurriculumUnit) {
+    if (!window.confirm(`Delete curriculum unit "${unit.title}"?`)) return;
+    setBusyId(unit.id);
+    setStatusTone("neutral");
+    setStatusMessage("");
+    try {
+      const response = await fetch(`/api/curriculum?id=${encodeURIComponent(unit.id)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+        throw new Error(payload.error?.message || labels.errorUpdate);
+      }
+      setStatusTone("success");
+      setStatusMessage(`Deleted "${unit.title}".`);
+      router.refresh();
+    } catch (error) {
+      setStatusTone("error");
+      setStatusMessage(error instanceof Error ? error.message : labels.errorUpdate);
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
   return (
     <div className="curriculum-console">
       <form className="curriculum-form" onSubmit={handleCreate}>
@@ -257,6 +282,15 @@ export function CurriculumConsole({
                       type="button"
                     >
                       {published ? labels.moveToDraft : labels.publish}
+                    </button>
+                    <button
+                      aria-label={`Delete ${unit.title}`}
+                      className="button button--ghost"
+                      disabled={busyId === unit.id}
+                      onClick={() => void handleDelete(unit)}
+                      type="button"
+                    >
+                      Delete
                     </button>
                   </div>
                 </li>
