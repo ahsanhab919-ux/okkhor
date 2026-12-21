@@ -17,6 +17,7 @@ export function EpisodeMediaExtrasPanel({
 }: {
   episodes: { id: string; title: string }[];
 }) {
+  const [expanded, setExpanded] = useState(false);
   const [selectedId, setSelectedId] = useState(episodes[0]?.id ?? "");
   const [previewClipUrl, setPreviewClipUrl] = useState("");
   const [assets, setAssets] = useState<ReferenceAssetItem[]>([]);
@@ -28,7 +29,7 @@ export function EpisodeMediaExtrasPanel({
   const [status, setStatus] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!selectedId) return;
+    if (!expanded || !selectedId) return;
     let cancelled = false;
     setStatus(null);
     fetch(`/api/admin/episodes/${encodeURIComponent(selectedId)}/media-extras`, {
@@ -129,21 +130,31 @@ export function EpisodeMediaExtrasPanel({
             Attach a 15–20s Cloudflare Stream hover/swipe preview clip and downloadable R2 reference PDFs/datasets.
           </p>
         </div>
-        <select
-          value={selectedId}
-          onChange={(e) => setSelectedId(e.target.value)}
-          aria-label="Select episode for media extras"
-          className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface max-w-xs"
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="rounded-xl bg-surface-container-high border border-outline-variant/30 px-3.5 py-2 text-xs font-bold text-on-surface hover:bg-surface-container-highest"
         >
-          {episodes.map((ep) => (
-            <option key={ep.id} value={ep.id}>
-              {ep.title}
-            </option>
-          ))}
-        </select>
+          {expanded ? "Hide Media Extras" : `Manage Media Extras (${episodes.length})`}
+        </button>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-2">
+      {expanded && (
+        <div className="space-y-4">
+          <select
+            value={selectedId}
+            onChange={(e) => setSelectedId(e.target.value)}
+            aria-label="Select episode for media extras"
+            className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface max-w-md w-full"
+          >
+            {episodes.map((ep) => (
+              <option key={ep.id} value={ep.id}>
+                {ep.title}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex flex-col sm:flex-row gap-2">
         <input
           type="url"
           value={previewClipUrl}
@@ -239,6 +250,8 @@ export function EpisodeMediaExtrasPanel({
         <p className="text-xs font-medium text-primary" role="status">
           {status}
         </p>
+      )}
+        </div>
       )}
     </section>
   );
