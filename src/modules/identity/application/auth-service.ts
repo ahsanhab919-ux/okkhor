@@ -328,6 +328,10 @@ async function scopesForStaff(user: UserRecord): Promise<string[]> {
  * `createDeviceWithinLimit`, which serializes concurrent sign-ins (device-limit race fix).
  */
 async function assertDeviceCapacity(user: UserRecord, options?: DeviceSignInOptions) {
+  if (user.accountKind === "staff") {
+    return;
+  }
+
   const limit = await options?.resolveDeviceLimit?.(user.id);
 
   if (limit === undefined) {
@@ -377,7 +381,7 @@ async function resolveDevice(
   const repository = getAuthRepository();
   const now = new Date().toISOString();
   const classification = classifyDevice(options?.deviceContext?.userAgent);
-  const limit = await options?.resolveDeviceLimit?.(user.id);
+  const limit = user.accountKind === "staff" ? undefined : await options?.resolveDeviceLimit?.(user.id);
 
   if (options?.deviceHash) {
     const known = await repository.getDeviceByUserAndHash(user.id, options.deviceHash);
