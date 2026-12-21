@@ -18,7 +18,7 @@ function payment(overrides: Partial<MembershipPayment> = {}): MembershipPayment 
     provider: "bkash",
     providerReference: "ref-1",
     planCode: "standard-quarterly",
-    amountMinor: 93900,
+    amountMinor: 79900,
     currency: "BDT",
     status: "confirmed",
     confirmedAt: "2026-03-04T10:00:00.000Z",
@@ -52,7 +52,7 @@ describe("buildAccountMembershipView", () => {
       { label: "Downloads", value: "2" },
       { label: "Allowed device types", value: "Phone, Tablet, Computer, TV" },
     ]);
-    expect(view.nextPayment).toBe("৳939 on 2026-06-02");
+    expect(view.nextPayment).toBe("৳799 on 2026-06-02");
     expect(view.methodName).toBe("bKash");
     expect(view.cancelAtPeriodEnd).toBe(false);
     expect(view.expiresOn).toBe("2026-06-02");
@@ -83,7 +83,7 @@ describe("buildAccountMembershipView", () => {
         id: "p2",
         date: "2026-03-04",
         planName: "Standard · Quarterly",
-        amount: "৳939",
+        amount: "৳799",
         method: "bKash",
         status: "confirmed",
         statusLabel: "Paid",
@@ -160,7 +160,7 @@ describe("buildAccountMembershipView", () => {
 
     expect(view.planName).toBe("স্ট্যান্ডার্ড · ত্রৈমাসিক");
     expect(view.methodName).toBe("বিকাশ");
-    expect(view.nextPayment).toBe("2026-06-02 তারিখে ৳939");
+    expect(view.nextPayment).toBe("2026-06-02 তারিখে ৳799");
   });
 });
 
