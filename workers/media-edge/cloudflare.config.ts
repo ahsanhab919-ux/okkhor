@@ -26,10 +26,27 @@ export default defineConfig(({ mode }) => {
           pattern: isQa ? "media-qa.okkhor.io/media/*" : "media.okkhor.io/media/*",
           zone: "okkhor.io",
         }),
+        triggers.fetch({
+          pattern: isQa ? "media-qa.okkhor.io/assets/*" : "media.okkhor.io/assets/*",
+          zone: "okkhor.io",
+        }),
       ],
+      observability: {
+        enabled: true,
+        headSamplingRate: isQa ? 1 : 0.1,
+        logs: {
+          enabled: true,
+          headSamplingRate: isQa ? 1 : 0.1,
+          invocationLogs: true,
+          persist: true,
+        },
+      },
       env: {
         MEDIA_BUCKET: bindings.r2({ name: isQa ? "okkhor-media-qa" : "okkhor-media" }),
         MEDIA_CDN_TOKEN_SECRET: bindings.secret(),
+        MEDIA_METRICS: bindings.analyticsEngineDataset({
+          name: isQa ? "okkhor_media_metrics_qa" : "okkhor_media_metrics",
+        }),
       },
     }),
   };

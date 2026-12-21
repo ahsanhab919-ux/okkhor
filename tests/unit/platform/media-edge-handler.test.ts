@@ -290,4 +290,30 @@ describe("media edge — method + CORS", () => {
     expect(response.headers.get("access-control-allow-origin")).toBe("https://okkhor.io");
     expect(response.headers.get("access-control-allow-methods")).toContain("OPTIONS");
   });
+
+  it("serves signed assets/* keys with Content-Disposition attachment when download=1 and records Analytics Engine metrics", async () => {
+    const writeDataPoint = vi.fn();
+    const meteredEnv: MediaEdgeEnv = { ...env, MEDIA_METRICS: { writeDataPoint } };
+    const assetKey = "assets/ep-1/asset-1/attention-notes.pdf";
+    const assetUrl = new URL(buildCdnDeliveryUrl(CONFIG, assetKey, 3600, Date.now(), ""));
+    assetUrl.searchParams.set("download", "1");
+    assetUrl.searchParams.set("filename", "Attention Notes (v1).pdf");
+
+    const response = await handleRequest(
+      new Request(assetUrl.toString(), { headers: { "cf-ipcountry": "BD" } }),
+      meteredEnv,
+      ctx,
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toBe(
+      'attachment; filename="Attention_Notes__v1_.pdf"',
+    );
+    expect(writeDataPoint).toHaveBeenCalledTimes(1);
+    expect(writeDataPoint).toHaveBeenCalledWith({
+      blobs: ["assets", "assets/ep-1/asset-1", "BD", "MISS"],
+      doubles: [4, 0],
+      indexes: ["assets/ep-1/asset-1"],
+    });
+  });
 });

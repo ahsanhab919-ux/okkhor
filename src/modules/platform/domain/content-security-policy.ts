@@ -95,6 +95,12 @@ export function buildContentSecurityPolicy(
       ? " 'unsafe-eval'"
       : "";
 
+  const youtubeFrameSuffix =
+    typeof process !== "undefined" &&
+    (process.env?.ENABLE_YOUTUBE_EMBEDS === "1" || process.env?.SCHOLAR_OS_ENABLED === "1")
+      ? " https://www.youtube-nocookie.com"
+      : "";
+
   return [
     "default-src 'self'",
     "base-uri 'self'",
@@ -108,7 +114,7 @@ export function buildContentSecurityPolicy(
     "worker-src 'self' blob:",
     "font-src 'self' data: https://fonts.gstatic.com",
     `connect-src 'self'${originSuffix}${streamSuffix}`,
-    `frame-src 'self'${streamSuffix}`,
+    `frame-src 'self'${streamSuffix}${youtubeFrameSuffix}`,
     "report-uri /api/csp-report",
   ].join("; ");
 }

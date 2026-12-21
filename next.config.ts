@@ -73,6 +73,15 @@ const nextConfig: NextConfig = {
   // and `require.resolve` (build trace) consume it directly.
   cacheHandler: buildCacheHandler(),
   images: {
+    // When NEXT_PUBLIC_CF_IMAGE_TRANSFORMATIONS=1 is enabled in production/QA builds, offload
+    // image resizing & AVIF/WebP negotiation to Cloudflare's edge (`/cdn-cgi/image`) so viral
+    // traffic spikes never starve the origin VPS CPU.
+    ...(process.env.NEXT_PUBLIC_CF_IMAGE_TRANSFORMATIONS === "1"
+      ? {
+          loader: "custom" as const,
+          loaderFile: "./src/modules/platform/infrastructure/cloudflare-image-loader.ts",
+        }
+      : {}),
     // Negotiate AVIF then WebP, and derive the `srcset` widths from the slots the covers render
     // into (the catalog cover is 245×153 CSS px, so 490 is its 2×-DPR need). See
     // docs/archive/plans/2026-12-02-video-experience-improvements.md (§S5).
