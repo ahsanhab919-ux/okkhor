@@ -5,6 +5,9 @@ import Link from "next/link";
 import { HeroFrame } from "../consumer/primitives";
 import type { ScholarOsMediaBatchRow } from "../scholar-os/types";
 import type { WatchDiscoveryCatalog } from "@/src/modules/discovery/domain/discovery-types";
+import type { EdgeConfigSnapshot } from "@/src/modules/platform/infrastructure/cloudflare-edge-config";
+import { CalendarEventCreator } from "./calendar-event-creator";
+import { EdgeControlPanel } from "./edge-control-panel";
 import {
   WatchDiscoveryAdminPanel,
   type AdminEpisodeOption,
@@ -248,6 +251,9 @@ export function AdminSettingsConsoleScreen({
   spotlightOptions = [],
   discoveryCatalog,
   discoveryEpisodes = [],
+  edgeConfig,
+  canToggleMaintenance = false,
+  canCreateCalendarEvents = false,
 }: {
   runtimeName: string;
   architecture: string;
@@ -265,6 +271,9 @@ export function AdminSettingsConsoleScreen({
   spotlightOptions?: SpotlightDisciplineOption[];
   discoveryCatalog?: WatchDiscoveryCatalog;
   discoveryEpisodes?: AdminEpisodeOption[];
+  edgeConfig?: EdgeConfigSnapshot;
+  canToggleMaintenance?: boolean;
+  canCreateCalendarEvents?: boolean;
 }) {
   return (
     <>
@@ -299,6 +308,13 @@ export function AdminSettingsConsoleScreen({
           </div>
         </div>
       </div>
+
+      {edgeConfig && (
+        <EdgeControlPanel
+          initialConfig={edgeConfig}
+          canToggleMaintenance={canToggleMaintenance}
+        />
+      )}
 
       <WatchSpotlightControl
         initialSpotlight={spotlightDiscipline}
@@ -340,6 +356,7 @@ export function AdminSettingsConsoleScreen({
             ))}
           </div>
         )}
+        {canCreateCalendarEvents && <CalendarEventCreator />}
       </section>
     </>
   );

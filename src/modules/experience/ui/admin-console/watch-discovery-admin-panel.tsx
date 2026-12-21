@@ -21,11 +21,15 @@ export function WatchDiscoveryAdminPanel({
   initialCatalog: WatchDiscoveryCatalog;
   episodes: AdminEpisodeOption[];
 }) {
-  const [tab, setTab] = useState<"sections" | "assign" | "series">("sections");
+  const [tab, setTab] = useState<
+    "sections" | "assign" | "series" | "organizations" | "collections"
+  >("sections");
   const [sections, setSections] = useState<WatchSectionConfig[]>(() =>
     [...initialCatalog.sections].sort((a, b) => a.displayOrder - b.displayOrder),
   );
   const [seriesList, setSeriesList] = useState(initialCatalog.series);
+  const [orgList, setOrgList] = useState(initialCatalog.organizations);
+  const [collectionList, setCollectionList] = useState(initialCatalog.collections);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -53,6 +57,12 @@ export function WatchDiscoveryAdminPanel({
   const [seriesCollection, setSeriesCollection] = useState("learning-series");
   const [seriesSeasons, setSeriesSeasons] = useState("1");
   const [seriesOriginal, setSeriesOriginal] = useState(true);
+
+  // Create organization form state
+  const [orgSlug, setOrgSlug] = useState("");
+  const [orgName, setOrgName] = useState("");
+  const [orgKind, setOrgKind] = useState<"company" | "university">("company");
+  const [orgFocus, setOrgFocus] = useState("");
 
   function handleSelectEpisode(epId: string) {
     setSelectedEpId(epId);
@@ -165,6 +175,70 @@ export function WatchDiscoveryAdminPanel({
     }
   }
 
+  async function saveOrganization() {
+    if (!orgSlug.trim() || !orgName.trim()) return;
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/admin/discovery/organizations", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          slug: orgSlug.trim(),
+          name: orgName.trim(),
+          kind: orgKind,
+          focusSummary: orgFocus.trim(),
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to save organization.");
+      const data = (await res.json()) as {
+        organization?: WatchDiscoveryCatalog["organizations"][number];
+      };
+      if (data.organization) {
+        setOrgList((prev) => [
+          ...prev.filter((o) => o.slug !== data.organization!.slug),
+          data.organization!,
+        ]);
+      }
+      setOrgSlug("");
+      setOrgName("");
+      setOrgFocus("");
+      setStatusMessage("Organization saved.");
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "Could not save organization.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveCollection(col: WatchDiscoveryCatalog["collections"][number]) {
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(
+        `/api/admin/discovery/collections/${encodeURIComponent(col.slug)}`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            titleEn: col.titleEn,
+            titleBn: col.titleBn,
+            badgeLabel: col.badgeLabel ?? null,
+            isVisible: col.isVisible,
+          }),
+        },
+      );
+      if (!res.ok) throw new Error("Failed to update collection.");
+      setStatusMessage(`Updated collection "${col.titleEn}".`);
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "Could not update collection.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="p-5 rounded-2xl bg-surface-container border border-outline-variant/20 mb-6 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -182,6 +256,8 @@ export function WatchDiscoveryAdminPanel({
               ["sections", "Sections"],
               ["assign", "Assign Episode"],
               ["series", "Series"],
+              ["organizations", "Organizations"],
+              ["collections", "Collections"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -472,6 +548,124 @@ export function WatchDiscoveryAdminPanel({
               Create / Update Series
             </button>
           </div>
+        </div>
+      )}
+
+      {tab === "organizations" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {orgList.map((org) => (
+              <span
+                key={org.slug}
+                className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant/30 bg-surface-container-low px-3 py-1 text-[11px] font-semibold text-on-surface"
+              >
+                <span>{org.name}</span>
+                <span className="text-[10px] uppercase text-on-surface-variant">({org.kind})</span>
+              </span>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              type="text"
+              placeholder="Slug (e.g. anthropic or buet)"
+              value={orgSlug}
+              onChange={(e) => setOrgSlug(e.target.value)}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            />
+            <input
+              type="text"
+              placeholder="Display Name (e.g. Anthropic or BUET)"
+              value={orgName}
+              onChange={(e) => setOrgName(e.target.value)}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            />
+            <select
+              value={orgKind}
+              onChange={(e) => setOrgKind(e.target.value as "company" | "university")}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            >
+              <option value="company">Big Tech Company</option>
+              <option value="university">University / Research Lab</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Research Focus (e.g. AI Safety, Robotics)"
+              value={orgFocus}
+              onChange={(e) => setOrgFocus(e.target.value)}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            />
+          </div>
+          <div>
+            <button
+              type="button"
+              disabled={busy || !orgSlug.trim() || !orgName.trim()}
+              onClick={() => void saveOrganization()}
+              className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary disabled:opacity-50"
+            >
+              Add / Update Organization
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === "collections" && (
+        <div className="space-y-2.5">
+          {collectionList.map((col) => (
+            <div
+              key={col.slug}
+              className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center rounded-xl border border-outline-variant/20 bg-surface-container-low p-3 text-xs"
+            >
+              <div className="md:col-span-2 font-mono text-[11px] font-bold text-on-surface-variant truncate">
+                {col.slug}
+              </div>
+              <input
+                type="text"
+                value={col.titleEn}
+                onChange={(e) =>
+                  setCollectionList((prev) =>
+                    prev.map((c) => (c.slug === col.slug ? { ...c, titleEn: e.target.value } : c)),
+                  )
+                }
+                aria-label={`${col.slug} English title`}
+                className="md:col-span-3 rounded-lg border border-outline-variant/30 bg-surface-container px-2.5 py-1.5 text-xs text-on-surface"
+              />
+              <input
+                type="text"
+                value={col.titleBn}
+                onChange={(e) =>
+                  setCollectionList((prev) =>
+                    prev.map((c) => (c.slug === col.slug ? { ...c, titleBn: e.target.value } : c)),
+                  )
+                }
+                aria-label={`${col.slug} Bangla title`}
+                className="md:col-span-3 rounded-lg border border-outline-variant/30 bg-surface-container px-2.5 py-1.5 text-xs text-on-surface"
+              />
+              <label className="md:col-span-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-on-surface">
+                <input
+                  type="checkbox"
+                  checked={col.isVisible}
+                  onChange={(e) =>
+                    setCollectionList((prev) =>
+                      prev.map((c) =>
+                        c.slug === col.slug ? { ...c, isVisible: e.target.checked } : c,
+                      ),
+                    )
+                  }
+                />
+                Visible
+              </label>
+              <div className="md:col-span-2 text-right">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void saveCollection(col)}
+                  className="rounded-lg bg-primary px-3 py-1.5 text-[11px] font-bold text-on-primary disabled:opacity-50"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </section>

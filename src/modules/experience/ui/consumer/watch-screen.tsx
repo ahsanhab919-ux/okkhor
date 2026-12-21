@@ -282,10 +282,24 @@ export function WatchScreen({
   const previewTriggerRef = useRef<HTMLElement | null>(null);
   const saveInFlightRef = useRef<Set<string>>(new Set());
 
+  const previewClipByItemId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of discoveryCatalog?.assignments ?? []) {
+      if (a.previewClipUrl?.trim()) {
+        map.set(a.researchItemId, a.previewClipUrl.trim());
+      }
+    }
+    return map;
+  }, [discoveryCatalog]);
+
+  const resolveCardPreviewSrc = useCallback(
+    (itemId: string) =>
+      previewClipByItemId.get(itemId) ?? hoverPreviewSrc(heroPlaybackByItemId.get(itemId)),
+    [previewClipByItemId, heroPlaybackByItemId],
+  );
+
   const previewEpisode = previewContext?.list[previewContext.index] ?? null;
-  const previewVideoSrc = previewEpisode
-    ? hoverPreviewSrc(heroPlaybackByItemId.get(previewEpisode.id))
-    : undefined;
+  const previewVideoSrc = previewEpisode ? resolveCardPreviewSrc(previewEpisode.id) : undefined;
 
   // Personal state is device-local and read after hydration, so the server render and the first
   // client render agree (`ADR-002`) and a first-time visitor starts genuinely empty.
@@ -1197,7 +1211,7 @@ export function WatchScreen({
                         <ArchiveShowcaseCard
                           key={ep.id}
                           episode={ep}
-                          previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                          previewSrc={resolveCardPreviewSrc(ep.id)}
                           progressSeconds={watchedSec}
                           isSaved={savedIds.has(ep.id)}
                           isOfflineCached={offlineIds.includes(ep.id)}
@@ -1251,7 +1265,7 @@ export function WatchScreen({
                   episodes={swipeDeckEpisodes}
                   savedIds={savedIds}
                   trendingIds={realTrendingSet}
-                  getPreviewSrc={(epId) => hoverPreviewSrc(heroPlaybackByItemId.get(epId))}
+                  getPreviewSrc={resolveCardPreviewSrc}
                   onWatch={openEpisode}
                   onSave={(episode) => void toggleSaveEpisode(episode)}
                 />
@@ -1455,7 +1469,7 @@ export function WatchScreen({
                         return (
                           <ArchiveShowcaseCard
                             episode={ep}
-                            previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                            previewSrc={resolveCardPreviewSrc(ep.id)}
                             progressSeconds={watchedSec}
                             isSaved={savedIds.has(ep.id)}
                             isOfflineCached={offlineIds.includes(ep.id)}
@@ -1487,7 +1501,7 @@ export function WatchScreen({
                         <ArchiveShowcaseCard
                           key={ep.id}
                           episode={ep}
-                          previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                          previewSrc={resolveCardPreviewSrc(ep.id)}
                           isSaved
                           isOfflineCached={offlineIds.includes(ep.id)}
                           onPlayClick={() => openEpisode(ep.id)}
@@ -1522,7 +1536,7 @@ export function WatchScreen({
                           onSelect={() => openPreview(ep, trendingEpisodes, "Trending Now")}
                           title={ep.title}
                           imageSrc={ep.image}
-                          previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                          previewSrc={resolveCardPreviewSrc(ep.id)}
                           rank={idx + 1}
                           meta={[formatDisciplineLabel(ep.discipline), ep.duration]
                             .filter(Boolean)
@@ -1560,7 +1574,7 @@ export function WatchScreen({
                     renderCard={(ep) => (
                       <ArchiveShowcaseCard
                         episode={ep}
-                        previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                        previewSrc={resolveCardPreviewSrc(ep.id)}
                         badgeText="New"
                         isTrending={realTrendingSet.has(ep.id)}
                         progressSeconds={watchProgress[ep.id]}
@@ -1587,7 +1601,7 @@ export function WatchScreen({
                     offlineIds={offlineIds}
                     helpfulIds={helpfulIds}
                     realTrendingSet={realTrendingSet}
-                    getPreviewSrc={(epId) => hoverPreviewSrc(heroPlaybackByItemId.get(epId))}
+                    getPreviewSrc={resolveCardPreviewSrc}
                     onPlay={openEpisode}
                     onPreview={openPreview}
                     onToggleSave={(ep) => void toggleSaveEpisode(ep)}
@@ -1612,7 +1626,7 @@ export function WatchScreen({
                     renderCard={(ep) => (
                       <ArchiveShowcaseCard
                         episode={ep}
-                        previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                        previewSrc={resolveCardPreviewSrc(ep.id)}
                         progressSeconds={watchProgress[ep.id]}
                         isSaved={savedIds.has(ep.id)}
                         isOfflineCached={offlineIds.includes(ep.id)}
@@ -1718,7 +1732,7 @@ export function WatchScreen({
                           <div className="w-full">
                             <ArchiveShowcaseCard
                               episode={spotlightCompanion}
-                              previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(spotlightCompanion.id))}
+                              previewSrc={resolveCardPreviewSrc(spotlightCompanion.id)}
                               badgeText="Companion Study"
                               badgeAccent="tertiary"
                               progressSeconds={watchProgress[spotlightCompanion.id]}
@@ -1822,7 +1836,7 @@ export function WatchScreen({
                     renderCard={(ep) => (
                       <ArchiveShowcaseCard
                         episode={ep}
-                        previewSrc={hoverPreviewSrc(heroPlaybackByItemId.get(ep.id))}
+                        previewSrc={resolveCardPreviewSrc(ep.id)}
                         isTrending={realTrendingSet.has(ep.id)}
                         progressSeconds={watchProgress[ep.id]}
                         isSaved={savedIds.has(ep.id)}

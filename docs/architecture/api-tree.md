@@ -5,7 +5,7 @@
 - Generated: **do not edit by hand** — run `npm run api:tree` after `npm run spec:build`
 - Source of truth: `postman/specs/okkhor-api.openapi.yaml`
 
-The Okkhor HTTP surface: **30 modules, 137 paths, 180 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
+The Okkhor HTTP surface: **30 modules, 143 paths, 190 operations**. Grouped by module (OpenAPI tag). Auth is a session (`okkhor_access` cookie) unless the row is marked public. Failures use the shared `{ error: { code, message } }` envelope.
 
 ## Legend
 
@@ -265,7 +265,7 @@ The Okkhor HTTP surface: **30 modules, 137 paths, 180 operations**. Grouped by m
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/institutional-inquiries` | public | 400, 500 | Submit an institutional inquiry |
 
-## Admin (23)
+## Admin (33)
 
 [Phase 1] Administrator-only operations, editorial spotlight settings, and Owner staff RBAC.
 
@@ -273,9 +273,17 @@ The Okkhor HTTP surface: **30 modules, 137 paths, 180 operations**. Grouped by m
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/admin/audit` | session | 401, 403, 500 | Read the admin authn audit trail |
 | `GET` | `/api/admin/content-audit` | session | 401, 403, 500 | Read the content audit ledger |
+| `PATCH` | `/api/admin/discovery/collections/{slug}` | session | 400, 401, 403, 404, 500 | Update an editorial collection |
 | `PUT` | `/api/admin/discovery/episodes/{id}` | session | 400, 401, 403, 404, 500 | Assign an episode to multiple Discovery Zones, Organizations, and Series |
+| `POST` | `/api/admin/discovery/organizations` | session | 400, 401, 403, 500 | Create or update a discovery organization |
 | `PUT` | `/api/admin/discovery/sections` | session | 400, 401, 403, 500 | Update Watch page section ordering and visibility |
 | `POST` | `/api/admin/discovery/series` | session | 400, 401, 403, 500 | Create or update a Series with Seasons |
+| `GET` | `/api/admin/edge-config` | session | 401, 403, 502 | Read live Cloudflare Workers KV edge configuration |
+| `POST` | `/api/admin/edge-config` | session | 401, 403, 502 | Purge Cloudflare zone edge cache |
+| `PUT` | `/api/admin/edge-config` | session | 400, 401, 403, 502 | Update Cloudflare Workers KV edge configuration |
+| `GET` | `/api/admin/episodes/{id}/media-extras` | session | 401, 403, 404 | Read episode preview clip URL and reference assets |
+| `PUT` | `/api/admin/episodes/{id}/media-extras` | session | 400, 401, 403 | Update episode preview clip URL or attach a reference asset |
+| `DELETE` | `/api/admin/episodes/{id}/media-extras` | session | 400, 401, 403 | Remove a reference asset from an episode |
 | `POST` | `/api/admin/membership-payments/{id}/refund` | session | 400, 401, 403, 404, 409, 500 | Refund a membership payment |
 | `GET` | `/api/admin/notifications/suppressions` | session | 401, 403, 500 | List notification delivery suppressions |
 | `DELETE` | `/api/admin/notifications/suppressions/{id}` | session | 401, 403, 404, 500 | Clear a notification delivery suppression |
@@ -285,12 +293,14 @@ The Okkhor HTTP surface: **30 modules, 137 paths, 180 operations**. Grouped by m
 | `DELETE` | `/api/admin/tasks` | session | 400, 401, 403, 404, 500 | Delete an admin task |
 | `POST` | `/api/admin/users/{id}/roles` | session | 400, 401, 403, 404, 409, 500 | Grant a role to a user |
 | `DELETE` | `/api/admin/users/{id}/roles` | session | 400, 401, 403, 404, 409, 500 | Revoke a role from a user |
+| `POST` | `/api/admin/users/{id}/support` | session | 400, 401, 403, 404 | Run a member support action |
 | `GET` | `/api/admin/watch-spotlight` | session | 401, 403, 500 | Read the Watch discipline spotlight setting |
 | `PUT` | `/api/admin/watch-spotlight` | session | 400, 401, 403, 500 | Update the Watch discipline spotlight setting |
 | `GET` | `/api/metrics` | session | 401, 403, 500 | Read in-process counters and gauges |
 | `GET` | `/api/owner/staff` | session | 401, 403, 500 | List the scoped staff directory |
 | `POST` | `/api/owner/staff` | session | 400, 401, 403, 409, 429, 500 | Invite a scoped staff account |
 | `POST` | `/api/owner/staff/{id}/deactivate` | session | 400, 401, 403, 404, 429, 500 | Deactivate a staff account |
+| `POST` | `/api/owner/staff/{id}/reset-totp` | session | 401, 403, 404 | Reset a staff member's TOTP authenticator |
 | `POST` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 429, 500 | Grant a staff scope |
 | `PUT` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 429, 500 | Replace a staff account's full scope set |
 | `DELETE` | `/api/owner/staff/{id}/scopes` | session | 400, 401, 403, 404, 429, 500 | Revoke a staff scope |

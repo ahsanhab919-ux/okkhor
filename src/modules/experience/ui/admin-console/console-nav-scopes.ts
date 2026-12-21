@@ -24,7 +24,7 @@ export type NavPrincipal = {
  */
 export const CONSOLE_NAV_SCOPES: Record<string, ConsoleNavAccess> = {
   "/admin-console": "analytics-viewer",
-  "/admin-console/users": OWNER_ONLY_NAV,
+  "/admin-console/users": "membership-admin",
   "/admin-console/scholars": "scholar-review",
   "/admin-console/content": "content-review",
   "/admin-console/community": "community-manager",

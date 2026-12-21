@@ -32,8 +32,8 @@ describe("the console nav → scope map (spec §6.1, §6.5)", () => {
     }
   });
 
-  it("keeps staff management owner-only — no scope governs it (spec §6.1)", () => {
-    expect(CONSOLE_NAV_SCOPES["/admin-console/users"]).toBe(OWNER_ONLY_NAV);
+  it("keeps permissions policy owner-only and opens member support roster to membership-admin", () => {
+    expect(CONSOLE_NAV_SCOPES["/admin-console/users"]).toBe("membership-admin");
     expect(CONSOLE_NAV_SCOPES["/admin-console/permissions"]).toBe(OWNER_ONLY_NAV);
   });
 
@@ -63,14 +63,14 @@ describe("the console nav → scope map (spec §6.1, §6.5)", () => {
 
   it("never shows an admin an owner-only entry, even holding every scope", () => {
     const seen = visibleHrefs(admin([...STAFF_SCOPES]));
-    expect(seen).not.toContain("/admin-console/users");
+    expect(seen).toContain("/admin-console/users");
     expect(seen).not.toContain("/admin-console/permissions");
   });
 
   it("shows an admin holding every scope each area exactly once", () => {
     const seen = visibleHrefs(admin([...STAFF_SCOPES]));
     expect(new Set(seen).size).toBe(seen.length);
-    expect(seen.length).toBe(ALL_HREFS.length - 2);
+    expect(seen.length).toBe(ALL_HREFS.length - 1);
   });
 
   it("gives an admin with no scopes an empty console — a valid staged state (spec §6.2)", () => {

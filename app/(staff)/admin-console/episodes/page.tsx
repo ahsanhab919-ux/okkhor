@@ -15,6 +15,7 @@ import {
   type AdminEpisodeRow,
   type AdminStaffPreference,
 } from "@/src/modules/experience/ui/admin-console/admin-episodes-screen";
+import { EpisodeMediaExtrasPanel } from "@/src/modules/experience/ui/admin-console/episode-media-extras-panel";
 import { listMembers } from "@/src/modules/identity/application/auth-service";
 import { hasScope, isStaff } from "@/src/modules/identity/domain/staff-authorization";
 
@@ -85,13 +86,18 @@ export default async function AdminConsoleEpisodesPage() {
   );
 
   return (
-    <AdminEpisodesConsoleScreen
-      initialEpisodes={episodes.map(toRow)}
-      papers={papers.items.map((paper) => ({ id: paper.id, title: paper.title }))}
-      staff={preferences}
-      canPrepare={canPrepareEpisodes(actor.claims)}
-      canReview={canReviewEpisodes(actor.claims)}
-      canRemove={canRemoveEpisode(actor.claims)}
-    />
+    <>
+      <AdminEpisodesConsoleScreen
+        initialEpisodes={episodes.map(toRow)}
+        papers={papers.items.map((paper) => ({ id: paper.id, title: paper.title }))}
+        staff={preferences}
+        canPrepare={canPrepareEpisodes(actor.claims)}
+        canReview={canReviewEpisodes(actor.claims)}
+        canRemove={canRemoveEpisode(actor.claims)}
+      />
+      <EpisodeMediaExtrasPanel
+        episodes={episodes.map((ep) => ({ id: ep.id, title: ep.title }))}
+      />
+    </>
   );
 }

@@ -143,6 +143,20 @@ export async function getWatchDiscoveryCatalog(): Promise<WatchDiscoveryCatalog>
       ),
     ]);
 
+    const previewClipByEp = new Map<string, string>();
+    try {
+      const previewRes = await pool.query<{ id: string; preview_clip_url: string | null }>(
+        `SELECT id, preview_clip_url FROM episodes WHERE status = 'published' AND preview_clip_url IS NOT NULL`,
+      );
+      for (const row of previewRes.rows) {
+        if (row.preview_clip_url?.trim()) {
+          previewClipByEp.set(row.id, row.preview_clip_url.trim());
+        }
+      }
+    } catch {
+      // Column `preview_clip_url` may not exist yet before migration 20261221062000 applies.
+    }
+
     const seasonsBySeries = new Map<string, DiscoverySeason[]>();
     for (const row of seasonsRes.rows) {
       const list = seasonsBySeries.get(row.series_id) ?? [];
@@ -263,6 +277,7 @@ export async function getWatchDiscoveryCatalog(): Promise<WatchDiscoveryCatalog>
       collectionSlugs: colSlugsByEp.get(r.id) ?? [],
       organizationSlugs: orgSlugsByEp.get(r.id) ?? [],
       extraDisciplines: discSlugsByEp.get(r.id) ?? [],
+      previewClipUrl: previewClipByEp.get(r.id),
     }));
 
     return { sections, collections, organizations, series, scholarPersonas, assignments };
@@ -612,4 +627,161 @@ export async function assignEpisodeDiscovery(
 
   const catalog = await getWatchDiscoveryCatalog();
   return catalog.assignments.find((a) => a.episodeId === episodeId) ?? null;
+}
+
+export interface UpsertOrganizationInput {
+  slug: string;
+  name: string;
+  kind: OrganizationKind;
+  focusSummary?: string;
+  disclaimerText?: string;
+  displayOrder?: number;
+  isActive?: boolean;
+}
+
+/** Creates or updates a Big Tech company or University organization in `organizations`. */
+export async function upsertOrganization(
+  input: UpsertOrganizationInput,
+): Promise<DiscoveryOrganization> {
+  const cleanSlug = input.slug
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const cleanName = input.name.trim();
+  const kind: OrganizationKind = input.kind === "university" ? "university" : "company";
+  const focusSummary = (input.focusSummary ?? "").trim();
+  const disclaimerText =
+    (input.disclaimerText ?? "").trim() ||
+    "Independent research commentary by Okkhor. No official affiliation or endorsement is implied.";
+  const displayOrder = Number.isFinite(input.displayOrder) ? Number(input.displayOrder) : 100;
+  const isActive = input.isActive !== false;
+
+  if (!hasPostgresDatabaseUrl()) {
+    return {
+      id: `mem-org-${cleanSlug}`,
+      slug: cleanSlug,
+      name: cleanName,
+      kind,
+      logoUrl: undefined,
+      focusSummary,
+      disclaimerText,
+      displayOrder,
+      isActive,
+    };
+  }
+
+  const pool = getSharedPostgresPool();
+  const res = await pool.query<{
+    id: string;
+    slug: string;
+    name: string;
+    kind: OrganizationKind;
+    logo_url: string | null;
+    focus_summary: string;
+    disclaimer_text: string;
+    display_order: number;
+    is_active: boolean;
+  }>(
+    `
+      INSERT INTO organizations (slug, name, kind, focus_summary, disclaimer_text, display_order, is_active)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      ON CONFLICT (slug) DO UPDATE SET
+        name = EXCLUDED.name,
+        kind = EXCLUDED.kind,
+        focus_summary = EXCLUDED.focus_summary,
+        disclaimer_text = EXCLUDED.disclaimer_text,
+        display_order = EXCLUDED.display_order,
+        is_active = EXCLUDED.is_active,
+        updated_at = now()
+      RETURNING id, slug, name, kind, logo_url, focus_summary, disclaimer_text, display_order, is_active
+    `,
+    [cleanSlug, cleanName, kind, focusSummary, disclaimerText, displayOrder, isActive],
+  );
+
+  const row = res.rows[0];
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    kind: row.kind,
+    logoUrl: row.logo_url ?? undefined,
+    focusSummary: row.focus_summary,
+    disclaimerText: row.disclaimer_text,
+    displayOrder: row.display_order,
+    isActive: row.is_active,
+  };
+}
+
+export interface UpdateCollectionInput {
+  titleEn?: string;
+  titleBn?: string;
+  subtitleEn?: string;
+  subtitleBn?: string;
+  badgeLabel?: string | null;
+  isVisible?: boolean;
+}
+
+/** Updates an existing editorial collection's bilingual titles, badge, or visibility. */
+export async function updateEditorialCollection(
+  slug: string,
+  input: UpdateCollectionInput,
+): Promise<EditorialCollection | null> {
+  const cleanSlug = slug.trim().toLowerCase();
+  if (!hasPostgresDatabaseUrl()) {
+    return null;
+  }
+
+  const pool = getSharedPostgresPool();
+  const res = await pool.query<{
+    id: string;
+    slug: string;
+    title_en: string;
+    title_bn: string;
+    subtitle_en: string;
+    subtitle_bn: string;
+    badge_label: string | null;
+    display_order: number;
+    is_visible: boolean;
+    auto_hide_empty: boolean;
+  }>(
+    `
+      UPDATE editorial_collections
+      SET
+        title_en = COALESCE($2, title_en),
+        title_bn = COALESCE($3, title_bn),
+        subtitle_en = COALESCE($4, subtitle_en),
+        subtitle_bn = COALESCE($5, subtitle_bn),
+        badge_label = CASE WHEN $6::boolean THEN $7 ELSE badge_label END,
+        is_visible = COALESCE($8, is_visible),
+        updated_at = now()
+      WHERE slug = $1
+      RETURNING id, slug, title_en, title_bn, subtitle_en, subtitle_bn, badge_label, display_order, is_visible, auto_hide_empty
+    `,
+    [
+      cleanSlug,
+      input.titleEn?.trim() || null,
+      input.titleBn?.trim() || null,
+      input.subtitleEn !== undefined ? input.subtitleEn.trim() : null,
+      input.subtitleBn !== undefined ? input.subtitleBn.trim() : null,
+      input.badgeLabel !== undefined,
+      input.badgeLabel ?? null,
+      typeof input.isVisible === "boolean" ? input.isVisible : null,
+    ],
+  );
+
+  if (res.rowCount === 0) return null;
+  const row = res.rows[0];
+  return {
+    id: row.id,
+    slug: row.slug,
+    titleEn: row.title_en,
+    titleBn: row.title_bn,
+    subtitleEn: row.subtitle_en,
+    subtitleBn: row.subtitle_bn,
+    badgeLabel: row.badge_label ?? undefined,
+    displayOrder: row.display_order,
+    isVisible: row.is_visible,
+    autoHideEmpty: row.auto_hide_empty,
+  };
 }
