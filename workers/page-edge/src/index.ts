@@ -9,6 +9,8 @@ import { decide } from "./routing";
 
 interface Env {
   PAGE_BUCKET: R2Bucket;
+  /** Workers KV namespace for <1ms global feature flags & revoked-session edge checks. */
+  EDGE_CONFIG?: KVNamespace;
   CSP_MODE: "off" | "report-only" | "enforce";
   CSP_ORIGINS: string;
   SESSION_COOKIE_NAME: string;
