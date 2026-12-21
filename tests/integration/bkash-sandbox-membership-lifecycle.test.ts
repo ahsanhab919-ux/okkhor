@@ -135,7 +135,7 @@ describe("bKash sandbox membership & playback access lifecycle", () => {
     await activateFromProviderEvent("bkash", {
       providerReference: checkout.providerReference,
       status: "confirmed",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
     });
 
@@ -153,7 +153,7 @@ describe("bKash sandbox membership & playback access lifecycle", () => {
     await activateFromProviderEvent("bkash", {
       providerReference: checkout.providerReference,
       status: "confirmed",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
     });
     const replayedState = await getMembershipState(userId);
@@ -224,7 +224,7 @@ describe("bKash sandbox membership & playback access lifecycle", () => {
     await activateFromProviderEvent("bkash", {
       providerReference: checkout.providerReference,
       status: "confirmed",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
     });
     expect(await hasActiveAccess(userId)).toBe(true);

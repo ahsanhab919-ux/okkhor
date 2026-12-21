@@ -59,7 +59,7 @@ const PAYMENT: MembershipPayment = {
   provider: "stripe",
   providerReference: "cs_test_123",
   planCode: "standard-monthly",
-  amountMinor: 34900,
+  amountMinor: 29900,
   currency: "BDT",
   accessDays: 30,
   status: "pending",
@@ -192,7 +192,7 @@ describe("membership service", () => {
     const stored = await getMembershipRepository().getPaymentByReference("fake", session.providerReference);
     expect(stored?.status).toBe("pending");
     expect(stored?.planCode).toBe("standard-annual");
-    expect(stored?.amountMinor).toBe(349900);
+    expect(stored?.amountMinor).toBe(269900);
   });
 
   it("activates access once, records the tier, and is idempotent on replay", async () => {
@@ -200,7 +200,7 @@ describe("membership service", () => {
     const first = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "confirmed",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
     });
     expect(first.status).toBe("activated");
@@ -212,7 +212,7 @@ describe("membership service", () => {
     const replay = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "confirmed",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
     });
     expect(replay.status).toBe("already_confirmed");
@@ -236,7 +236,7 @@ describe("membership service", () => {
     const result = await activateFromProviderEvent("fake", {
       providerReference: "missing",
       status: "confirmed",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
     });
     expect(result.status).toBe("ignored");
@@ -247,7 +247,7 @@ describe("membership service", () => {
     const confirmed = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "confirmed",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
       eventId: "evt_paid",
     });
@@ -281,7 +281,7 @@ describe("membership service", () => {
       const result = await activateFromProviderEvent("fake", {
         providerReference: session.providerReference,
         status: "confirmed",
-        amountMinor: 34900,
+        amountMinor: 29900,
         currency: "BDT",
         eventId: "evt_claim_failed",
       });
@@ -294,7 +294,7 @@ describe("membership service", () => {
     const retry = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "confirmed",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
       eventId: "evt_claim_failed",
     });
@@ -319,7 +319,7 @@ describe("membership service", () => {
     const result = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "pending",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
     });
     expect(result.status).toBe("ignored");
@@ -347,7 +347,7 @@ describe("membership service", () => {
     const retry = await activateFromProviderEvent("fake", {
       providerReference: session.providerReference,
       status: "confirmed",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
       eventId,
     });
@@ -362,7 +362,7 @@ describe("membership service", () => {
       activateFromProviderEvent("fake", {
         providerReference: "ref-late",
         status: "confirmed",
-        amountMinor: 34900,
+        amountMinor: 29900,
         currency: "BDT",
         eventId,
       }),
@@ -381,7 +381,7 @@ describe("membership service", () => {
     const retry = await activateFromProviderEvent("fake", {
       providerReference: "ref-late",
       status: "confirmed",
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
       eventId,
     });
@@ -394,7 +394,7 @@ describe("membership service", () => {
     const event = {
       providerReference: session.providerReference,
       status: "confirmed" as const,
-      amountMinor: 34900,
+      amountMinor: 29900,
       currency: "BDT",
       eventId: "evt_once",
     };
@@ -410,7 +410,7 @@ describe("membership service", () => {
       activateFromProviderEvent("fake", {
         providerReference: session.providerReference,
         status: "confirmed",
-        amountMinor: 34900,
+        amountMinor: 29900,
         currency: "USD",
       }),
     ).rejects.toMatchObject({ code: "MEMBERSHIP_CURRENCY_MISMATCH" });
@@ -426,7 +426,7 @@ describe("membership refund service", () => {
     provider: "bkash",
     providerReference: "bkash-r1",
     planCode: "standard-monthly",
-    amountMinor: 34900,
+    amountMinor: 29900,
     currency: "BDT",
     accessDays: 30,
     status: "confirmed",
@@ -451,7 +451,7 @@ describe("membership refund service", () => {
         return {
           providerReference: "bkash-r1",
           refundReference: "REF-1",
-          amountMinor: 34900,
+          amountMinor: 29900,
           status: "refunded",
         };
       },
@@ -533,7 +533,7 @@ describe("membership refund service", () => {
         return {
           providerReference: "bkash-r1",
           refundReference: "REF-RETRY",
-          amountMinor: 34900,
+          amountMinor: 29900,
           status: "refunded",
         };
       },

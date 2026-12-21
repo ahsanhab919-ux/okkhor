@@ -398,7 +398,7 @@ export function AccountPlanScreen({
                   card.isCurrent ? "border-primary" : "border-outline-variant/35"
                 }`}
               >
-                {card.tier === "premium" && (
+                {card.tier === "standard" && (
                   <div className="bg-primary py-1 text-center text-[11px] font-bold uppercase tracking-wide text-on-primary-container">
                     {labels.mostPopular}
                   </div>
@@ -414,11 +414,18 @@ export function AccountPlanScreen({
                     </span>
                   )}
                   {price && (
-                    <p className="mt-1 font-headline text-lg font-bold text-on-surface">
-                      {labels.priceTemplate
-                        .replace("{price}", price.price)
-                        .replace("{term}", labels.termNames[term])}
-                    </p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <p className="font-headline text-lg font-bold text-on-surface">
+                        {labels.priceTemplate
+                          .replace("{price}", price.price)
+                          .replace("{term}", labels.termNames[term])}
+                      </p>
+                      {term === "annual" && (
+                        <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
+                          {locale === "bn" ? "২৫% সাশ্রয় · ৩ মাস ফ্রি" : "Save 25% · 3 months free"}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
 

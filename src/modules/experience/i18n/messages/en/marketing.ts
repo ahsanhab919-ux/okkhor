@@ -147,7 +147,7 @@ export const marketingMessages = {
     "Okkhor is a bilingual research archive that explains the latest studies in plain English and Bangla, so anyone can read primary research.",
   "marketing.landing.faq2Question": "How much does Okkhor cost?",
   "marketing.landing.faq2Answer":
-    "Browsing is free. Mobile starts at ৳149 / month, Standard at ৳349, and Premium at ৳549. Cancel anytime.",
+    "Browsing is free. Mobile starts at ৳149 / month, Standard at ৳299, and Premium at ৳549 — save 25% with annual plans. Cancel anytime.",
   "marketing.landing.faq3Question": "Where can I read Okkhor?",
   "marketing.landing.faq3Answer":
     "On any device — phone, tablet, or desktop. Sign in once and your library, notes, and progress follow you everywhere.",
