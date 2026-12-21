@@ -87,6 +87,38 @@ export function AdminUsersConsoleScreen({
     }
   }
 
+  async function revokeRole(userId: string, role: "scholar") {
+    setBusyId(userId);
+    try {
+      const response = await fetchWithStaffSession(
+        `/api/admin/users/${encodeURIComponent(userId)}/roles`,
+        {
+          method: "DELETE",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ role }),
+        },
+      );
+      if (!response.ok) {
+        showToast("Could not revoke role right now.", "warning");
+        return;
+      }
+      const payload = (await response.json()) as { user?: { roles: string[] } };
+      setUsers((prev) =>
+        prev.map((row) =>
+          row.id === userId
+            ? { ...row, roles: payload.user?.roles ?? row.roles.filter((r) => r !== role) }
+            : row,
+        ),
+      );
+      showToast(`Revoked "${role}" role.`, "success");
+    } catch {
+      showToast("Network error while revoking role.", "warning");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function runSupportAction(
     userId: string,
     payload:
@@ -227,7 +259,16 @@ export function AdminUsersConsoleScreen({
                       >
                         Revoke Sessions
                       </button>
-                      {!user.roles.includes("scholar") && (
+                      {user.roles.includes("scholar") ? (
+                        <button
+                          type="button"
+                          disabled={busyId === user.id}
+                          onClick={() => void revokeRole(user.id, "scholar")}
+                          className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-bold hover:bg-amber-500/25 disabled:opacity-50"
+                        >
+                          Revoke Scholar
+                        </button>
+                      ) : (
                         <button
                           type="button"
                           disabled={busyId === user.id}

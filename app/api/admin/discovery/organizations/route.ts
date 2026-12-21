@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 import {
+  deleteOrganizationBySlug,
   upsertOrganization,
   type UpsertOrganizationInput,
 } from "@/src/modules/discovery/infrastructure/discovery-store";
@@ -66,6 +67,33 @@ export async function POST(request: NextRequest) {
       { organization },
       { status: 201, headers: { "cache-control": "no-store" } },
     );
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return authErrorResponse(error, request);
+    }
+    throw error;
+  }
+}
+
+/** Delete an Organization by slug query parameter (`?slug=...`). */
+export async function DELETE(request: NextRequest) {
+  try {
+    await requireDiscoveryEditor(request);
+    const slug = request.nextUrl.searchParams.get("slug")?.trim() ?? "";
+    if (!slug) {
+      return NextResponse.json(
+        { error: { code: "VALIDATION_FAILED", message: "slug query parameter is required." } },
+        { status: 400 },
+      );
+    }
+    const deleted = await deleteOrganizationBySlug(slug);
+    if (!deleted) {
+      return NextResponse.json(
+        { error: { code: "NOT_FOUND", message: "Organization not found." } },
+        { status: 404 },
+      );
+    }
+    return NextResponse.json({ ok: true, slug }, { status: 200, headers: { "cache-control": "no-store" } });
   } catch (error) {
     if (error instanceof AuthError) {
       return authErrorResponse(error, request);

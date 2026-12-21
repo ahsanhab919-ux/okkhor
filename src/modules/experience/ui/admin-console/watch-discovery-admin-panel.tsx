@@ -64,6 +64,11 @@ export function WatchDiscoveryAdminPanel({
   const [orgKind, setOrgKind] = useState<"company" | "university">("company");
   const [orgFocus, setOrgFocus] = useState("");
 
+  // Create collection form state
+  const [newColSlug, setNewColSlug] = useState("");
+  const [newColTitleEn, setNewColTitleEn] = useState("");
+  const [newColTitleBn, setNewColTitleBn] = useState("");
+
   function handleSelectEpisode(epId: string) {
     setSelectedEpId(epId);
     const existing = initialCatalog.assignments.find((a) => a.episodeId === epId);
@@ -234,6 +239,80 @@ export function WatchDiscoveryAdminPanel({
       setStatusMessage(`Updated collection "${col.titleEn}".`);
     } catch (error) {
       setStatusMessage(error instanceof Error ? error.message : "Could not update collection.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteSeries(slug: string) {
+    if (!window.confirm(`Delete series "${slug}"? Linked episodes will be detached, not deleted.`)) return;
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/admin/discovery/series?slug=${encodeURIComponent(slug)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to delete series.");
+      setSeriesList((prev) => prev.filter((s) => s.slug !== slug));
+      setStatusMessage(`Deleted series "${slug}".`);
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "Could not delete series.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteOrganization(slug: string) {
+    if (!window.confirm(`Delete organization "${slug}"?`)) return;
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(`/api/admin/discovery/organizations?slug=${encodeURIComponent(slug)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error("Failed to delete organization.");
+      setOrgList((prev) => prev.filter((o) => o.slug !== slug));
+      setStatusMessage(`Deleted organization "${slug}".`);
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "Could not delete organization.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createCollection() {
+    if (!newColSlug.trim() || !newColTitleEn.trim()) return;
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/admin/discovery/collections", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          slug: newColSlug.trim(),
+          titleEn: newColTitleEn.trim(),
+          titleBn: newColTitleBn.trim() || undefined,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to create collection.");
+      const data = (await res.json()) as {
+        collection?: WatchDiscoveryCatalog["collections"][number];
+      };
+      if (data.collection) {
+        setCollectionList((prev) => [
+          ...prev.filter((c) => c.slug !== data.collection!.slug),
+          data.collection!,
+        ]);
+      }
+      setNewColSlug("");
+      setNewColTitleEn("");
+      setNewColTitleBn("");
+      setStatusMessage("Collection created.");
+    } catch (error) {
+      setStatusMessage(error instanceof Error ? error.message : "Could not create collection.");
     } finally {
       setBusy(false);
     }
@@ -538,6 +617,25 @@ export function WatchDiscoveryAdminPanel({
             <input type="checkbox" checked={seriesOriginal} onChange={(e) => setSeriesOriginal(e.target.checked)} />
             Mark as Okkhor Original Series
           </label>
+          <div className="flex flex-wrap gap-2">
+            {seriesList.map((s) => (
+              <span
+                key={s.slug}
+                className="inline-flex items-center gap-1.5 rounded-full border border-outline-variant/30 bg-surface-container-low px-3 py-1 text-[11px] font-semibold text-on-surface"
+              >
+                <span>{s.titleEn}</span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void deleteSeries(s.slug)}
+                  aria-label={`Delete series ${s.titleEn}`}
+                  className="text-error font-bold hover:underline ml-1"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
           <div>
             <button
               type="button"
@@ -561,6 +659,15 @@ export function WatchDiscoveryAdminPanel({
               >
                 <span>{org.name}</span>
                 <span className="text-[10px] uppercase text-on-surface-variant">({org.kind})</span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void deleteOrganization(org.slug)}
+                  aria-label={`Delete organization ${org.name}`}
+                  className="text-error font-bold hover:underline ml-0.5"
+                >
+                  ×
+                </button>
               </span>
             ))}
           </div>
@@ -666,6 +773,37 @@ export function WatchDiscoveryAdminPanel({
               </div>
             </div>
           ))}
+          <div className="pt-3 border-t border-outline-variant/15 grid grid-cols-1 md:grid-cols-4 gap-2">
+            <input
+              type="text"
+              placeholder="New Slug (e.g. nobel-week)"
+              value={newColSlug}
+              onChange={(e) => setNewColSlug(e.target.value)}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            />
+            <input
+              type="text"
+              placeholder="English Title"
+              value={newColTitleEn}
+              onChange={(e) => setNewColTitleEn(e.target.value)}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            />
+            <input
+              type="text"
+              placeholder="Bangla Title (optional)"
+              value={newColTitleBn}
+              onChange={(e) => setNewColTitleBn(e.target.value)}
+              className="rounded-xl border border-outline-variant/35 bg-surface-container-low px-3 py-2 text-xs text-on-surface"
+            />
+            <button
+              type="button"
+              disabled={busy || !newColSlug.trim() || !newColTitleEn.trim()}
+              onClick={() => void createCollection()}
+              className="rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary disabled:opacity-50"
+            >
+              Add Collection
+            </button>
+          </div>
         </div>
       )}
     </section>
