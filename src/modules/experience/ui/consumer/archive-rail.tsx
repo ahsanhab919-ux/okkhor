@@ -999,7 +999,7 @@ export const ArchiveShowcaseCard: React.FC<ArchiveShowcaseCardProps> = ({
             e.stopPropagation();
             onPlayClick();
           }}
-          className="pointer-events-none sm:pointer-events-auto absolute bottom-2 right-2 sm:bottom-3 sm:right-2.5 z-10 w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="absolute bottom-2 right-2 sm:bottom-3 sm:right-2.5 z-10 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-black/80 text-white border border-white/25 backdrop-blur-sm flex items-center justify-center opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-primary hover:text-on-primary hover:border-primary transition-all duration-200 shadow-lg focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span className="material-symbols-outlined text-base sm:text-xl material-symbols-filled">
             play_arrow
