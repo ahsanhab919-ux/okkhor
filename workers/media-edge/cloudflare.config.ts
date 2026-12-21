@@ -1,4 +1,4 @@
-import { bindings, defineConfig, defineWorker, triggers } from "cf/config";
+import { bindings, defineConfig, defineWorker, exports, triggers } from "cf/config";
 
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
@@ -20,6 +20,9 @@ export default defineConfig(({ mode }) => {
       name: isQa ? "okkhor-media-edge-qa" : "okkhor-media-edge",
       compatibilityDate: "2026-12-08",
       entrypoint,
+      exports: {
+        ViewerSessionDO: exports.durableObject({ storage: "sqlite" }),
+      },
       domains: [isQa ? "video-qa.okkhor.io" : "video.okkhor.io"],
       triggers: [
         triggers.fetch({
@@ -46,6 +49,10 @@ export default defineConfig(({ mode }) => {
         MEDIA_CDN_TOKEN_SECRET: bindings.secret(),
         MEDIA_METRICS: bindings.analyticsEngineDataset({
           name: isQa ? "okkhor_media_metrics_qa" : "okkhor_media_metrics",
+        }),
+        VIEWER_SESSIONS: bindings.durableObject({
+          worker: isQa ? "okkhor-media-edge-qa" : "okkhor-media-edge",
+          exportName: "ViewerSessionDO",
         }),
       },
     }),

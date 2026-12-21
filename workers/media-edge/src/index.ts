@@ -22,6 +22,9 @@ import {
   readCookie,
   verifyViewerCookie,
 } from "./media-token";
+import { ViewerSessionDO } from "./viewer-session-do";
+
+export { ViewerSessionDO };
 
 /**
  * The private R2 object the edge reads. Structural — not the ambient `R2Bucket` from
@@ -60,6 +63,12 @@ export interface MediaAnalyticsDataset {
   writeDataPoint(point: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
 }
 
+/** Minimal structural interface for the SQLite Durable Object namespace (`ViewerSessionDO`). */
+export interface ViewerSessionNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(request: Request): Promise<Response> };
+}
+
 export interface MediaEdgeEnv {
   /** The private R2 bucket holding media objects (`media/<batch>/<asset>/...` & `assets/<episode>/<asset>/...`). */
   MEDIA_BUCKET: MediaBucket;
@@ -68,6 +77,8 @@ export interface MediaEdgeEnv {
   MEDIA_CDN_TOKEN_SECRET?: string;
   /** Optional Analytics Engine dataset for zero-DB-load watch-time & asset-download metering. */
   MEDIA_METRICS?: MediaAnalyticsDataset;
+  /** Optional SQLite Durable Object namespace enforcing per-user concurrent stream limits. */
+  VIEWER_SESSIONS?: ViewerSessionNamespace;
 }
 
 /** The Workers runtime exposes the Cache API as a global; declared locally so this module
@@ -196,6 +207,31 @@ const worker = {
     }
 
     const url = new URL(request.url);
+
+    // Internal authenticated RPC bridge for Pillar 3 SQLite Durable Object (`ViewerSessionDO`).
+    if (url.pathname.startsWith("/__viewer-session/")) {
+      const providedSecret = request.headers.get("x-media-edge-secret") ?? "";
+      if (!constantTimeEqual(providedSecret, env.MEDIA_CDN_TOKEN_SECRET)) {
+        return deny(403, "Forbidden", request);
+      }
+      if (!env.VIEWER_SESSIONS) {
+        return deny(503, "ViewerSessionDO not configured", request);
+      }
+      const userId = url.searchParams.get("userId")?.trim();
+      if (!userId) {
+        return deny(400, "Missing userId", request);
+      }
+      const actionPath = url.pathname.replace(/^\/__viewer-session/, "") || "/status";
+      const stub = env.VIEWER_SESSIONS.get(env.VIEWER_SESSIONS.idFromName(userId));
+      return stub.fetch(
+        new Request(`https://viewer-session.internal${actionPath}`, {
+          method: request.method,
+          headers: request.headers,
+          body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
+        }),
+      );
+    }
+
     const rawKey = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
     if (rawKey.length === 0) {
       return deny(404, "Not found", request);
