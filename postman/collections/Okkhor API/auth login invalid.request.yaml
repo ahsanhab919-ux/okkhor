@@ -12,4 +12,9 @@ body:
 scripts:
   - type: afterResponse
     code: |-
-      pm.test('rejects invalid credentials with 401', () => pm.response.to.have.status(401));
+      pm.test('rejects invalid credentials (401) or missing Turnstile token in prod (403)', () => {
+        pm.expect(pm.response.code).to.be.oneOf([401, 403]);
+        if (pm.response.code === 403) {
+          pm.expect(pm.response.json().error.code).to.eql('TURNSTILE_VERIFICATION_FAILED');
+        }
+      });
