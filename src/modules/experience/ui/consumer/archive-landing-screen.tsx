@@ -555,6 +555,15 @@ export function ArchiveLandingScreen({
             <Link href="/settings" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerAppearance}
             </Link>
+            <Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-on-surface">
+              Privacy
+            </Link>
+            <Link href="/terms" className="inline-flex min-h-11 items-center hover:text-on-surface">
+              Terms
+            </Link>
+            <Link href="/refund" className="inline-flex min-h-11 items-center hover:text-on-surface">
+              Refund Policy
+            </Link>
           </div>
         </div>
       </footer>

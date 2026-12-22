@@ -15,6 +15,9 @@ const staticEntries: StaticEntry[] = [
   { path: "/archive", changeFrequency: "daily", priority: 0.9 },
   { path: "/scholars", changeFrequency: "weekly", priority: 0.8 },
   { path: "/topics", changeFrequency: "weekly", priority: 0.7 },
+  { path: "/privacy", changeFrequency: "weekly", priority: 0.4 },
+  { path: "/terms", changeFrequency: "weekly", priority: 0.4 },
+  { path: "/refund", changeFrequency: "weekly", priority: 0.4 },
 ];
 
 /** The `hreflang` alternates for one resource: every locale's URL for the same unprefixed path. */
