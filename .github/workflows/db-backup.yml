@@ -1,0 +1,60 @@
+name: Daily Supabase to R2 Backup
+
+on:
+  schedule:
+    # Daily at 03:00 UTC (09:00 Asia/Dhaka)
+    - cron: "0 3 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup-prod
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: supabase-r2-backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Check Doppler token
+        id: token
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+        run: |
+          if [[ -n "${DOPPLER_TOKEN:-}" ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::DOPPLER_TOKEN is not set — skipping backup."
+          fi
+
+      - name: Setup Node.js
+        if: steps.token.outputs.present == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install PostgreSQL client & Doppler CLI
+        if: steps.token.outputs.present == 'true'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y postgresql-client
+          curl -sSLf https://cli.doppler.com/install.sh | sudo sh
+
+      - name: Install dependencies
+        if: steps.token.outputs.present == 'true'
+        run: npm ci
+
+      - name: Run logical backup to R2 (okkhor-db-dr)
+        if: steps.token.outputs.present == 'true'
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+        run: doppler run --project okkhor --config prd -- npm run db:backup
