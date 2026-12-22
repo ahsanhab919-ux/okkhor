@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { getLocaleFromParams } from "@/app/i18n";
 import { LegalDocumentPage } from "@/src/modules/experience/ui/consumer/legal-document-page";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 export const revalidate = 86400;
 
@@ -11,13 +12,15 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const locale = await getLocaleFromParams(params);
-  return {
+  return buildPageMetadata({
+    locale,
+    path: "/terms",
     title: locale === "bn" ? "ব্যবহারের শর্তাবলি · অক্ষর" : "Terms of Service · Okkhor",
     description:
       locale === "bn"
         ? "অক্ষর প্ল্যাটফর্ম ও সদস্যপদ ব্যবহারের শর্তাবলি।"
         : "Terms governing your use of the Okkhor platform and memberships.",
-  };
+  });
 }
 
 export default async function TermsPage({

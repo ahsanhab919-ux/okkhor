@@ -121,6 +121,7 @@ export default async function RootArchiveHomePage({
   return (
     <ConsumerShellServer locale={locale} heroOverlay>
       <ArchiveLandingScreen
+        locale={locale}
         items={items}
         labels={buildLandingLabels(locale)}
         stats={{ episodeCount, scholarCount }}

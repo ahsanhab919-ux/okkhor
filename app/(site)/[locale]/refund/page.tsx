@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { getLocaleFromParams } from "@/app/i18n";
 import { LegalDocumentPage } from "@/src/modules/experience/ui/consumer/legal-document-page";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 export const revalidate = 86400;
 
@@ -11,13 +12,15 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const locale = await getLocaleFromParams(params);
-  return {
+  return buildPageMetadata({
+    locale,
+    path: "/refund",
     title: locale === "bn" ? "রিফান্ড ও বাতিল নীতি · অক্ষর" : "Refund & Cancellation Policy · Okkhor",
     description:
       locale === "bn"
         ? "অক্ষর সদস্যপদ বাতিল এবং রিফান্ড প্রক্রিয়া সম্পর্কিত নীতিমালা।"
         : "Okkhor membership cancellation and refund eligibility policy.",
-  };
+  });
 }
 
 export default async function RefundPage({

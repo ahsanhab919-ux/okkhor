@@ -7,6 +7,8 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { SIGNUP_EMAIL_STORAGE_KEY } from "@/src/modules/identity/domain/auth-navigation";
 import { AuthBackdrop } from "@/src/modules/identity/ui/auth-backdrop";
+import { DEFAULT_LOCALE, type Locale } from "@/src/modules/platform/domain/locale";
+import { localizePath } from "@/src/modules/platform/domain/locale-path";
 
 import { useScholarOsChrome } from "../scholar-os/scholar-os-chrome";
 
@@ -123,6 +125,9 @@ export type LandingLabels = {
   footerScholars: string;
   footerCommunity: string;
   footerAppearance: string;
+  footerPrivacy: string;
+  footerTerms: string;
+  footerRefund: string;
   institutionalDesk: string;
   closeDeskAria: string;
   deskLead: string;
@@ -145,11 +150,13 @@ export type LandingLabels = {
  * published items and verified scholars), so the hero band never shows a hardcoded number.
  */
 export function ArchiveLandingScreen({
+  locale = DEFAULT_LOCALE,
   items,
   stats,
   labels,
   episodeFacetsByItemId = EMPTY_EPISODE_FACETS,
 }: {
+  locale?: Locale;
   items: ArchiveCardItem[];
   stats: { episodeCount: number; scholarCount: number };
   labels: LandingLabels;
@@ -555,14 +562,23 @@ export function ArchiveLandingScreen({
             <Link href="/settings" className="inline-flex min-h-11 items-center hover:text-on-surface">
               {labels.footerAppearance}
             </Link>
-            <Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-on-surface">
-              Privacy
+            <Link
+              href={localizePath(locale, "/privacy")}
+              className="inline-flex min-h-11 items-center hover:text-on-surface"
+            >
+              {labels.footerPrivacy}
             </Link>
-            <Link href="/terms" className="inline-flex min-h-11 items-center hover:text-on-surface">
-              Terms
+            <Link
+              href={localizePath(locale, "/terms")}
+              className="inline-flex min-h-11 items-center hover:text-on-surface"
+            >
+              {labels.footerTerms}
             </Link>
-            <Link href="/refund" className="inline-flex min-h-11 items-center hover:text-on-surface">
-              Refund Policy
+            <Link
+              href={localizePath(locale, "/refund")}
+              className="inline-flex min-h-11 items-center hover:text-on-surface"
+            >
+              {labels.footerRefund}
             </Link>
           </div>
         </div>

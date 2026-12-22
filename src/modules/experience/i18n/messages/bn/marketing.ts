@@ -158,6 +158,9 @@ export const marketingMessagesBn: Record<MarketingKey, string> = {
   "marketing.landing.footerScholars": "পণ্ডিত",
   "marketing.landing.footerCommunity": "কমিউনিটি হাব",
   "marketing.landing.footerAppearance": "অ্যাপিয়ারেন্স",
+  "marketing.landing.footerPrivacy": "গোপনীয়তা নীতি",
+  "marketing.landing.footerTerms": "ব্যবহারের শর্তাবলি",
+  "marketing.landing.footerRefund": "রিফান্ড ও বাতিল নীতি",
   "marketing.landing.institutionalDesk": "প্রাতিষ্ঠানিক ডেস্ক",
   "marketing.landing.closeDeskAria": "প্রাতিষ্ঠানিক ডেস্ক বন্ধ করুন",
   "marketing.landing.deskLead":

@@ -159,6 +159,9 @@ export const marketingMessages = {
   "marketing.landing.footerScholars": "Scholars",
   "marketing.landing.footerCommunity": "Community Hub",
   "marketing.landing.footerAppearance": "Appearance",
+  "marketing.landing.footerPrivacy": "Privacy",
+  "marketing.landing.footerTerms": "Terms",
+  "marketing.landing.footerRefund": "Refund Policy",
   "marketing.landing.institutionalDesk": "Institutional Desk",
   "marketing.landing.closeDeskAria": "Close institutional desk",
   "marketing.landing.deskLead":

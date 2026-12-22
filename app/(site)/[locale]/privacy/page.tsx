@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { getLocaleFromParams } from "@/app/i18n";
 import { LegalDocumentPage } from "@/src/modules/experience/ui/consumer/legal-document-page";
+import { buildPageMetadata } from "@/src/shared/site-metadata";
 
 export const revalidate = 86400;
 
@@ -11,13 +12,15 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const locale = await getLocaleFromParams(params);
-  return {
+  return buildPageMetadata({
+    locale,
+    path: "/privacy",
     title: locale === "bn" ? "গোপনীয়তা নীতি · অক্ষর" : "Privacy Policy · Okkhor",
     description:
       locale === "bn"
         ? "অক্ষর কীভাবে আপনার ব্যক্তিগত তথ্য সংগ্রহ, ব্যবহার ও সুরক্ষা করে।"
         : "How Okkhor collects, uses, and protects your personal information.",
-  };
+  });
 }
 
 export default async function PrivacyPage({
