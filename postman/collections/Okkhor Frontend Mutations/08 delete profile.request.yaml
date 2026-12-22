@@ -3,6 +3,8 @@ name: '08 DELETE /api/account/profiles/{{test_profile_id}} (cleanup)'
 method: DELETE
 url: '{{base_url}}/api/account/profiles/{{test_profile_id}}'
 order: 8000
+headers:
+  Origin: '{{base_url}}'
 scripts:
   - type: afterResponse
     code: |-

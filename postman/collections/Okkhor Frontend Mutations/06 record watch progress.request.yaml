@@ -4,6 +4,7 @@ method: POST
 url: '{{base_url}}/api/watch/progress'
 order: 6000
 headers:
+  Origin: '{{base_url}}'
   Content-Type: application/json
 body:
   type: json

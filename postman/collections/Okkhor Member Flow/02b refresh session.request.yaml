@@ -3,6 +3,8 @@ name: '02b POST /api/auth/refresh'
 method: POST
 url: '{{base_url}}/api/auth/refresh'
 order: 2500
+headers:
+  Origin: '{{base_url}}'
 scripts:
   - type: afterResponse
     code: |-
