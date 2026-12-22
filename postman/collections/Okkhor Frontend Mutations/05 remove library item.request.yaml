@@ -3,6 +3,8 @@ name: '05 DELETE /api/library/items/{{test_item_id}} (remove)'
 method: DELETE
 url: '{{base_url}}/api/library/items/{{test_item_id}}'
 order: 5000
+headers:
+  Origin: '{{base_url}}'
 scripts:
   - type: afterResponse
     code: |-

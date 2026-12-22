@@ -3,6 +3,8 @@ name: '11 POST /api/auth/logout'
 method: POST
 url: '{{base_url}}/api/auth/logout'
 order: 11000
+headers:
+  Origin: '{{base_url}}'
 scripts:
   - type: afterResponse
     code: |-

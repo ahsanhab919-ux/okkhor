@@ -4,6 +4,7 @@ method: PUT
 url: '{{base_url}}/api/admin/watch-spotlight'
 order: 4500
 headers:
+  Origin: '{{base_url}}'
   Content-Type: application/json
 body:
   type: json

@@ -4,6 +4,7 @@ method: POST
 url: '{{base_url}}/api/auth/owner/totp'
 order: 1500
 headers:
+  Origin: '{{base_url}}'
   Content-Type: application/json
 body:
   type: json

@@ -4,6 +4,7 @@ method: POST
 url: '{{base_url}}/api/community/threads/{{test_thread_id}}/save'
 order: 9400
 headers:
+  Origin: '{{base_url}}'
   Content-Type: application/json
 body:
   type: json
