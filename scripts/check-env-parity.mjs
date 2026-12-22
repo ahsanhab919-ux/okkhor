@@ -129,6 +129,18 @@ const driftExempt = new Set([
   "TESTFARM_API_KEY",
   "DEMO_SEED_PASSWORD",
   "QA_ROLE_PASSWORD",
+  // QA-only enrolled TOTP credentials (stg only — never in prd or dev).
+  "QA_OWNER_TOTP_SECRET",
+  "QA_OWNER_RECOVERY_CODES",
+  "QA_ADMIN_TOTP_SECRET",
+  "QA_ADMIN_RECOVERY_CODES",
+  // Local dev / Postman runner credentials (dev only — never in stg or prd).
+  "OWNER_TOTP_SECRET",
+  "POSTMAN_ADMIN_EMAIL",
+  "POSTMAN_ADMIN_PASSWORD",
+  "POSTMAN_MEMBER_DEVICE_TOKEN",
+  "POSTMAN_MEMBER_EMAIL",
+  "POSTMAN_MEMBER_PASSWORD",
 ]);
 const all = new Set(Object.values(keysByConfig).flatMap((s) => [...s]));
 for (const [config, keys] of Object.entries(keysByConfig)) {
