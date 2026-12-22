@@ -9,6 +9,7 @@ import {
 import { logoutUser } from "@/src/modules/identity/application/auth-service";
 import { REFRESH_TOKEN_COOKIE } from "@/src/modules/identity/domain/auth-config";
 import { MEDIA_VIEWER_COOKIE } from "@/src/modules/media/application/media-viewer-binding";
+import { resolveMediaViewerCookieDomain } from "@/src/modules/media/domain/media-config";
 
 export const runtime = "nodejs";
 
@@ -26,11 +27,13 @@ export async function POST(request: NextRequest) {
     clearAuthCookies(response);
     clearAuthHopCookie(response);
     const secure = process.env.NODE_ENV === "production";
+    const mediaCookieDomain = resolveMediaViewerCookieDomain();
     response.cookies.set(MEDIA_VIEWER_COOKIE, "", {
       httpOnly: true,
       sameSite: "lax",
       secure,
       path: "/",
+      ...(mediaCookieDomain ? { domain: mediaCookieDomain } : {}),
       maxAge: 0,
     });
     response.cookies.set("okkhor_profile", "", {
