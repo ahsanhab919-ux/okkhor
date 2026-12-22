@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { enforceApiRateLimitResponse } from "@/src/modules/platform/application/api-rate-limit";
 import { enforceTurnstile } from "@/src/modules/platform/application/turnstile-verify";
 import { verificationErrorResponse, verificationJson } from "@/src/modules/verification/api/verification-http";
 import {
@@ -32,6 +33,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const actor = await resolveVerificationActor(request);
+    const limited = await enforceApiRateLimitResponse("scholarApply", actor.id);
+    if (limited) return limited;
     const body = await request.json();
     const turnstileDenied = await enforceTurnstile(request, body, "scholar_verify");
     if (turnstileDenied) return turnstileDenied;

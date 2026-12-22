@@ -166,6 +166,12 @@ export const AUTH_RATE_LIMITS = {
     windowSeconds: 300,
     onStoreFailure: "fail-closed",
   },
+  profilePinVerify: {
+    keyPrefix: "okkhor:ratelimit:auth:profile-pin",
+    limit: 5,
+    windowSeconds: 900,
+    onStoreFailure: "fail-closed",
+  },
 } as const;
 
 export type AuthRateLimitScope = keyof typeof AUTH_RATE_LIMITS;
