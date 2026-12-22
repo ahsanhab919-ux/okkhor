@@ -18,7 +18,7 @@ redesign.
 | The mark — the বাংলা `অ`, fully outlined | `public/brand/okkhor-mark.svg` | App icon, favicon, watermark, avatar, loader |
 | The wordmark — `Okkhor` (Manrope 800, outlined) | `public/brand/okkhor-wordmark.svg` | Header, store listing, title cards |
 | The bilingual wordmark — `Okkhor` over `অক্ষর` | `public/brand/okkhor-wordmark-bilingual.svg` | Locale-aware surfaces |
-| The sonic logo — three ascending strikes in G | `public/audio/okkhor-sonic-logo.wav` | Ident, outro, app sound (§5) |
+| The sonic logo — two-beat bowed contrabass resonance (`Prestige Cinema`, v2.0) | `public/audio/okkhor-sonic-logo.wav` | Ident, outro, app sound (§5) |
 
 Every master is **font-independent**: pure `<path>` geometry, zero `<text>` nodes, no embedded font
 file. They render identically everywhere without shipping a typeface.
@@ -134,37 +134,42 @@ typefaces are **not shipped inside any SVG**.
 
 ---
 
-## 5. Sonic logo (`M4`)
+## 5. Sonic logo (`M4` · v2.0 `Prestige Cinema`)
 
-The brand's audio identity is **synthesised, not sampled**. There is no library sound, no reference
-recording, and no third-party audio in the signal — every partial is generated from the brand's own
-motif, so the master reproduces byte-for-byte and the brand owns the signal outright.
+The brand's audio identity is a **two-beat bowed contrabass & concert acoustic bass resonance**
+against a dead-quiet hall floor — zero vocals, zero humming, zero percussion, and zero imitation of
+existing streaming audio logos.
 
-**The motif — "three strokes."** Three ascending bell strikes in **G** (G3 → D4 → G4), one per letter
-of `অক্ষর`, blooming into a shimmer. It is the audio twin of the mark: the same three-stroke idea,
-heard rather than seen.
+**The motif — "resonant double-pulse."** One crisp, grounded acoustic opening strike, a brief
+poised pause, and a deeper, fuller vibrating low-string answer that blooms through the room and
+decays cleanly into silence. It replaces the v1.0 additive-synthesis three-bell chime (`G3 → D4 → G4`).
 
-**Master & exports.** 44.1 kHz · stereo · 24-bit PCM WAV, peak-normalised to **−1.0 dBTP**.
+**Master & exports.** 44.1 kHz · stereo · 24-bit PCM WAV, true-peak limited to **−1.0 dBTP** (with
+`…-silent.wav` digitally silent stems and `192 kbps` AAC `+faststart` `.m4a` web deliveries for all
+four durations).
 
-| File | Duration | Role | Loudness |
+| File | Duration | Role | Loudness / Peak |
 |---|---|---|---|
-| `public/audio/okkhor-sonic-logo.wav` | 1.60 s | **Master** — the ident sting | −9.0 LUFS |
-| `public/audio/okkhor-sonic-logo-micro.wav` | 0.80 s | Short-form micro-sting (0.5–1 s slot) | −10.1 LUFS |
-| `public/audio/okkhor-sonic-logo-ident.wav` | 4.00 s | Streaming ident (3–5 s slot) | −10.5 LUFS |
-| `public/audio/okkhor-sonic-logo-trailer.wav` | 12.00 s | Brand trailer opening (10–15 s slot) | −13.9 LUFS |
+| `public/audio/okkhor-sonic-logo.wav` | 1.60 s | **Master** — the ident sting | −14.0 LUFS · −1.6 dBTP |
+| `public/audio/okkhor-sonic-logo-micro.wav` | 0.80 s | Short-form micro-sting (0.5–1 s slot) | −14.0 LUFS · −2.3 dBTP |
+| `public/audio/okkhor-sonic-logo-ident.wav` | 4.00 s | Streaming ident (3–5 s slot) | −14.0 LUFS · −1.0 dBTP |
+| `public/audio/okkhor-sonic-logo-trailer.wav` | 12.00 s | Brand trailer opening (Take A → B → C arc) | −13.8 LUFS · −1.0 dBTP |
 
-Every duration also ships a **silent export** (`…-silent.wav`, digitally silent) so an edit can carry
-the picture without the sound, and the logo and ident additionally ship an **AAC delivery** (`.m4a`,
-192 kbps, `+faststart`) for web playback.
+Every duration ships a **silent export** (`…-silent.wav`, digitally silent) and an **AAC delivery**
+(`.m4a`, 192 kbps, `+faststart`) for web playback.
 
-**Rules.**
+**Rules & provenance.**
 
 - Sound is **never load-bearing**: every film has a `prefers-reduced-motion` variant and a
   muted-playback (visual-only) path, and the picture reads fully with the audio off.
-- The sting rides **under** an episode's own mix — in the opening sequence it plays at `0.7`
-  (−3.1 dB), never at the master's full level.
-- Licence: **original synthesis, no sampled element.** No attribution is owed and no third-party
-  recording is reproduced (see the [IP note](../archive/plans/2026-12-01-brand-asset-ecosystem.md)).
+- The sting rides **under** an episode's own mix — in the opening sequence and episode intro it
+  plays at `0.7` (−3.1 dB), and in trailers at `0.9`, never above the master ceiling.
+- **Provenance & IP note:** v2.0 (`Prestige Cinema`, Option C) was generated with **Google Lyria 4**
+  via OpenRouter (`raw-lyria4-prestige.mp3`) and mastered locally with FFmpeg (`highpass 28 Hz`,
+  EBU R128 loudnorm, `−1.0 dBTP` true-peak limiter). No vocals, lyrics, or third-party recordings are
+  sampled. Because AI-generated audio cannot carry traditional human-authored copyright in most
+  jurisdictions, re-record the exact two-beat contrabass motif with a live session player before
+  filing a formal sound trademark.
 
 ---
 

@@ -32,7 +32,7 @@ research papers into short, cinematic lessons.
 | Wordmark | `Okkhor`, Manrope 800, outlined; master at `public/brand/okkhor-wordmark.svg` |
 | Typography | Manrope (display / wordmark) · Inter (UI / body) · Hind Siliguri (Bengali) — all SIL OFL 1.1; no font binary ships inside any SVG |
 | Palette | mark `#1d4ed8` · warmth `#d97706` · ink `#0f172a` · paper `#f4f6fb` (support: ink-soft `#475569`) |
-| Audio identity | an original, fully synthesised sonic logo (three ascending strikes in G) — no sampled or third-party audio; master at `public/audio/okkhor-sonic-logo.wav` |
+| Audio identity | v2.0 `Prestige Cinema` — two-beat bowed contrabass & concert acoustic bass resonance (AI-generated via Google Lyria 4 on OpenRouter, mastered locally to −14.0 LUFS / −1.0 dBTP); master at `public/audio/okkhor-sonic-logo.wav` |
 | Aspect ratios | the four production canvases — `9:16` · `4:5` · `1:1` · `16:9` |
 | Construction | masters are pure `<path>` outlines — font-independent, zero `<text>` nodes |
 
@@ -70,7 +70,8 @@ Shipping files a partner can use as-is. Recommended file per surface follows [BR
 - **IP note.** Okkhor adopts a Netflix-inspired *presentation structure* only — a buffering state, a
   brand ident with an audio sting, chapter transitions, an end-screen. No third-party mark,
   animation, or sound is reproduced; Okkhor's identity comes from its own বাংলা `অ`, its own motion
-  grammar, and its own synthesised sound.
+  grammar, and its own v2.0 `Prestige Cinema` audio sting (see [BRAND_GUIDE §5](./BRAND_GUIDE.md#5-sonic-logo-m4--v20-prestige-cinema)
+  for provenance and the live re-recording note for sound-trademark filing).
 
 For the complete rules, see [BRAND_GUIDE.md](./BRAND_GUIDE.md).
 
