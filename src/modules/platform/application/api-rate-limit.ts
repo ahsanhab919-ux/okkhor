@@ -26,11 +26,12 @@ export const API_RATE_LIMITS = {
   // The public institutional-briefing lead form: unauthenticated, so it is keyed per client IP and
   // kept tight — a handful of briefings an hour is plenty for a human.
   inquiry: { keyPrefix: "okkhor:ratelimit:api:inquiry", limit: 10, windowSeconds: 3600, onStoreFailure: "degrade" },
-  profilePinVerify: { keyPrefix: "okkhor:ratelimit:api:profile-pin", limit: 5, windowSeconds: 900, onStoreFailure: "degrade" },
   feedback: { keyPrefix: "okkhor:ratelimit:api:feedback", limit: 5, windowSeconds: 900, onStoreFailure: "degrade" },
   paymentCheckout: { keyPrefix: "okkhor:ratelimit:api:payment-checkout", limit: 10, windowSeconds: 900, onStoreFailure: "degrade" },
   payoutRequest: { keyPrefix: "okkhor:ratelimit:api:payout-request", limit: 10, windowSeconds: 900, onStoreFailure: "degrade" },
   mediaStreamToken: { keyPrefix: "okkhor:ratelimit:api:media-stream-token", limit: 60, windowSeconds: 300, onStoreFailure: "degrade" },
+  playerWrite: { keyPrefix: "okkhor:ratelimit:api:player-write", limit: 60, windowSeconds: 60, onStoreFailure: "degrade" },
+  scholarApply: { keyPrefix: "okkhor:ratelimit:api:scholar-apply", limit: 5, windowSeconds: 3600, onStoreFailure: "degrade" },
 } as const;
 
 export type ApiRateLimitScope = keyof typeof API_RATE_LIMITS;

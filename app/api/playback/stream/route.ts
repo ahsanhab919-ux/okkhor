@@ -5,6 +5,7 @@ import { EpisodeError } from "@/src/modules/episodes/domain/episode-errors";
 import { admitPlaybackStream } from "@/src/modules/experience/application/playback-gate";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { enforceApiRateLimitResponse } from "@/src/modules/platform/application/api-rate-limit";
 import {
   playbackStreamErrorResponse,
   playbackStreamJson,
@@ -27,6 +28,8 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   try {
     const actor = await resolveAccountActor(request);
+    const limited = await enforceApiRateLimitResponse("playerWrite", actor.id);
+    if (limited) return limited;
     const input = parseOpenStreamInput(await request.json());
     const streamActor = { id: actor.id, roles: actor.roles };
 

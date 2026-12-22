@@ -9,6 +9,7 @@ import {
 import { EpisodeError } from "@/src/modules/episodes/domain/episode-errors";
 import { authErrorResponse } from "@/src/modules/identity/api/auth-http";
 import { AuthError } from "@/src/modules/identity/domain/auth-errors";
+import { enforceApiRateLimitResponse } from "@/src/modules/platform/application/api-rate-limit";
 import {
   watchProgressErrorResponse,
   watchProgressJson,
@@ -89,6 +90,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const actor = await resolveWatchProgressActor(request);
+    const limited = await enforceApiRateLimitResponse("playerWrite", actor.id);
+    if (limited) return limited;
     const body = await request.json();
     const input = parseRecordWatchProgressInput(body);
 
