@@ -90,30 +90,26 @@ export async function signRefreshToken(
 }
 
 /**
- * Asserts the token's issuer (backend-audit F-4). A token carrying a *different* `iss` is rejected; an
- * **absent** `iss` is accepted so a token minted before this binding shipped keeps working until it
- * expires — the same compatibility contract the absent-`aud` read below follows (spec §3.7, §7). The
- * check is a plain string compare run after the signature is verified, so it adds no second verify.
+ * Asserts the token's issuer (backend-audit F-4). Every token minted by this origin carries `iss`,
+ * so both an absent `iss` and a foreign `iss` are rejected strictly after signature verification.
  */
 function assertIssuer(payload: JWTPayload): void {
-  if (payload.iss !== undefined && payload.iss !== getAuthIssuer()) {
+  if (payload.iss !== getAuthIssuer()) {
     throw new AuthError("Token was issued by an unknown authority.", "AUTH_TOKEN_INVALID", 401);
   }
 }
 
 /**
- * The one claim reader the origin and the edge share. An **absent** `aud` reads as `member` — that is
- * what keeps a token minted before the deploy working until it expires (spec §3.7, §7).
+ * The one claim reader the origin and the edge share. Audience is a strict closed set (`member` | `staff`).
  */
 function toAccessClaims(payload: JWTPayload): AccessClaims {
   if (payload.type !== ACCESS_TOKEN_CLAIM_TYPE || typeof payload.sub !== "string" || typeof payload.sessionId !== "string") {
     throw new AuthError("Access token is invalid.", "AUTH_TOKEN_INVALID", 401);
   }
 
-  // The audience is a closed set (backend-audit F-4): this origin mints only `member` and `staff`. An
-  // absent `aud` still reads as `member` for a pre-deploy token, but any *other* present audience is a
-  // foreign token and is rejected — never silently downgraded to a member session.
-  if (payload.aud !== undefined && payload.aud !== "member" && payload.aud !== "staff") {
+  // The audience is a closed set (backend-audit F-4): this origin mints only `member` and `staff`.
+  // Any absent or foreign audience is rejected outright — never silently downgraded to a member session.
+  if (payload.aud !== "member" && payload.aud !== "staff") {
     throw new AuthError("Access token carries an unknown audience.", "AUTH_TOKEN_INVALID", 401);
   }
 

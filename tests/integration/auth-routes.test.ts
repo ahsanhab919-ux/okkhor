@@ -662,18 +662,20 @@ describe("the token issuer binding on the auth routes", () => {
     ).toBe("AUTH_TOKEN_INVALID");
   });
 
-  it("still accepts a session cookie minted before the issuer binding existed", async () => {
+  it("refuses a session cookie with a missing issuer", async () => {
     const response = await register(jsonRequest("http://localhost/api/auth/register", registerBody()));
-    const legacy = await resignToken(String(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value));
+    const missingIss = await resignToken(String(response.cookies.get(ACCESS_TOKEN_COOKIE)?.value));
 
-    expect(decodeJwt(legacy).iss).toBeUndefined();
+    expect(decodeJwt(missingIss).iss).toBeUndefined();
 
     const sessionRequest = new NextRequest("http://localhost/api/auth/session");
-    sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, legacy);
+    sessionRequest.cookies.set(ACCESS_TOKEN_COOKIE, missingIss);
     const sessionResponse = await session(sessionRequest);
 
-    expect(sessionResponse.status).toBe(200);
-    expect(((await sessionResponse.json()) as { user: { email: string } }).user.email).toBe(MEMBER_EMAIL);
+    expect(sessionResponse.status).toBe(401);
+    expect(
+      ((await sessionResponse.json()) as { error: { code: string } }).error.code,
+    ).toBe("AUTH_TOKEN_INVALID");
   });
 
   it("trusts the resetting browser and mints a member session on password reset confirm", async () => {

@@ -103,14 +103,18 @@ describe("the token issuer binding", () => {
     await expect(verifyAccessToken(token)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
   });
 
-  it("still accepts a token minted before the issuer binding existed", async () => {
-    const legacyAccess = await mintWithIssuer(accessClaims());
-    const legacyRefresh = await mintWithIssuer({ sessionId: "s-1", type: "refresh" });
+  it("rejects a token with a missing issuer on every verify path", async () => {
+    const missingIssAccess = await mintWithIssuer(accessClaims());
+    const missingIssRefresh = await mintWithIssuer({ sessionId: "s-1", type: "refresh" });
+    const missingIssStepUp = await mintWithIssuer({ type: "stepup" });
+    const missingIssAdmin = await mintWithIssuer({ type: "admin_totp" });
 
-    expect(decodeJwt(legacyAccess).iss).toBeUndefined();
-    await expect(verifyAccessToken(legacyAccess)).resolves.toMatchObject({ sub: "u-1" });
-    await expect(verifyAccessTokenEdge(legacyAccess)).resolves.toMatchObject({ sub: "u-1" });
-    await expect(verifyRefreshToken(legacyRefresh)).resolves.toMatchObject({ sub: "u-1" });
+    expect(decodeJwt(missingIssAccess).iss).toBeUndefined();
+    await expect(verifyAccessToken(missingIssAccess)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
+    await expect(verifyAccessTokenEdge(missingIssAccess)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
+    await expect(verifyRefreshToken(missingIssRefresh)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
+    await expect(verifyStepUpToken(missingIssStepUp)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
+    await expect(verifyAdminTotpToken(missingIssAdmin)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
   });
 });
 
@@ -122,11 +126,11 @@ describe("the access-token audience is a closed set", () => {
     await expect(verifyAccessTokenEdge(token)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
   });
 
-  it("still reads an absent audience as a member session", async () => {
+  it("rejects an access token with a missing audience", async () => {
     const token = await mintWithIssuer(accessClaims({ aud: undefined }), "okkhor");
 
-    await expect(verifyAccessToken(token)).resolves.toMatchObject({ aud: "member", sub: "u-1" });
-    await expect(verifyAccessTokenEdge(token)).resolves.toMatchObject({ aud: "member", sub: "u-1" });
+    await expect(verifyAccessToken(token)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
+    await expect(verifyAccessTokenEdge(token)).rejects.toMatchObject({ code: "AUTH_TOKEN_INVALID" });
   });
 
   it("keeps the staff audience selected by a staff token", async () => {
